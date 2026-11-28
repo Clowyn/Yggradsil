@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef } from 'react';
+import { useState, useCallback, useEffect, useRef, useMemo } from 'react';
 import type {
   MapToken,
   CampaignMap,
@@ -113,6 +113,14 @@ export function useMap() {
   const { campaign, characters, activeCharacterId } = useCampaign();
   const campaignId = campaign?.id;
 
+  const scopedCharacters = useMemo(
+    () =>
+      isGM
+        ? characters
+        : characters.filter((c) => Boolean(user?.id) && c.profile_id === user?.id),
+    [characters, isGM, user?.id]
+  );
+
   const [maps, setMaps] = useState<CampaignMap[]>([INITIAL_DEFAULT_MAP]);
   const [activeMapId, setActiveMapId] = useState<string>(INITIAL_DEFAULT_MAP.id);
   const [tokens, setTokens] = useState<MapToken[]>(INITIAL_TOKENS);
@@ -143,10 +151,10 @@ export function useMap() {
 
   // Sync campaign characters to tokens if available
   useEffect(() => {
-    if (characters && characters.length > 0) {
+    if (scopedCharacters && scopedCharacters.length > 0) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setTokens((prev) => {
-        const charTokens: MapToken[] = characters.map((c, idx) => {
+        const charTokens: MapToken[] = scopedCharacters.map((c, idx) => {
           const existing = prev.find((t) => t.character_id === c.id);
           const colors = ['#dc2626', '#2563eb', '#16a34a', '#9333ea', '#ea580c', '#0891b2'];
           return {
@@ -163,8 +171,10 @@ export function useMap() {
         });
         return charTokens;
       });
+    } else if (campaignId && !campaignId.startsWith('demo-') && !isGM) {
+      setTokens([]);
     }
-  }, [characters, campaignId]);
+  }, [scopedCharacters, campaignId, isGM]);
 
   // Fetch campaign maps from database
   const fetchMaps = useCallback(async () => {
@@ -219,9 +229,9 @@ export function useMap() {
       if (!error && data && data.length > 0) {
         setTokens((prev) => {
           const dbTokens = data as MapToken[];
-          if (characters && characters.length > 0) {
+          if (scopedCharacters && scopedCharacters.length > 0) {
             const colors = ['#dc2626', '#2563eb', '#16a34a', '#9333ea', '#ea580c', '#0891b2'];
-            return characters.map((c, idx) => {
+            return scopedCharacters.map((c, idx) => {
               const dbMatch = dbTokens.find((t) => t.character_id === c.id);
               const existing = prev.find((t) => t.character_id === c.id);
               return {
@@ -237,13 +247,15 @@ export function useMap() {
               };
             });
           }
-          return dbTokens;
+          return isGM ? dbTokens : [];
         });
+      } else if (!error && !isGM && scopedCharacters.length === 0) {
+        setTokens([]);
       }
     } catch {
       // Ignore offline errors
     }
-  }, [campaignId, characters]);
+  }, [campaignId, scopedCharacters, isGM]);
 
   // Fetch movement requests
   const fetchMovementRequests = useCallback(async () => {

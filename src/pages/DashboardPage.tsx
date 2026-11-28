@@ -453,7 +453,7 @@ export function DashboardPage() {
                   LVL {currentLevel}
                 </span>
                 <span className="text-[11px] font-cinzel text-amber-300/90 font-bold uppercase truncate max-w-[140px] sm:max-w-[170px] px-1">
-                  {activeCharacter?.name || (isTr ? 'Valen Shadowflame' : 'Valen Shadowflame')}
+                  {activeCharacter?.name || profile?.username || (isTr ? 'Karakter Yok' : 'No Hero Yet')}
                 </span>
               </div>
             </div>
@@ -461,14 +461,16 @@ export function DashboardPage() {
             {/* Spec Badges */}
             <div className="flex flex-wrap items-center justify-center gap-2 mt-4">
               <span className="px-3 py-1 rounded-full bg-black/50 border border-amber-900/40 text-xs font-cinzel text-amber-200">
-                {activeCharacter?.race?.name || 'High Elf'}
+                {activeCharacter?.race?.name || (isTr ? 'Irk Seçilmedi' : 'No Race')}
               </span>
               <span className="px-3 py-1 rounded-full bg-black/50 border border-amber-900/40 text-xs font-cinzel text-amber-200">
                 {activeCharacter?.subclass
                   ? isTr
                     ? activeCharacter.subclass.name_tr
                     : activeCharacter.subclass.name_en
-                  : 'Evoker'}
+                  : isTr
+                    ? 'Sınıf Seçilmedi'
+                    : 'No Class'}
               </span>
             </div>
           </div>

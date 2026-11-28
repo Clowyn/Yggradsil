@@ -131,17 +131,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           return effectiveProfile;
         } else {
           console.warn('Profile record missing for user, creating default profile...');
-          let role: UserRole = 'player';
-          try {
-            const { count } = await supabase
-              .from('profiles')
-              .select('*', { count: 'exact', head: true });
-            if (count === 0) {
-              role = 'admin';
-            }
-          } catch {
-            // ignore
-          }
+          const role: UserRole = 'player';
 
           const effectiveLocale: Locale =
             metaLocale === 'tr' || metaLocale === 'en' ? metaLocale : localeRef.current;
@@ -445,26 +435,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       throw new Error('CONFIRM_EMAIL_REQUIRED');
     }
 
-    // 2. Determine initial role: first registered user becomes 'admin', subsequent users are 'player'
-    let role: UserRole = 'player';
-    try {
-      const { count } = await supabase
-        .from('profiles')
-        .select('*', { count: 'exact', head: true });
-      if (count === 0) {
-        role = 'admin';
-      }
-    } catch (err) {
-      console.warn('Could not count profiles, defaulting to player:', err);
-    }
+    // 2. Client fallback insert always uses 'player'; handle_new_user() trigger handles first-user admin server-side
+    const role: UserRole = 'player';
 
-    // 3. Create profile in database (upsert to avoid duplicate key if trigger/auth state already created it)
-    const { error: profileError } = await supabase.from('profiles').upsert({
-      id: data.user.id,
-      username: username.trim() || email.split('@')[0],
-      role,
-      locale,
-    });
+    // 3. Create profile in database (ignoreDuplicates preserves trigger-assigned role if already created)
+    const { error: profileError } = await supabase.from('profiles').upsert(
+      {
+        id: data.user.id,
+        username: username.trim() || email.split('@')[0],
+        role,
+        locale,
+      },
+      { onConflict: 'id', ignoreDuplicates: true }
+    );
 
     if (profileError) {
       setLoading(false);
@@ -494,6 +477,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setLoading(true);
+    try {
+      localStorage.removeItem('dnd_active_character_id');
+    } catch {
+      // ignore
+    }
     try {
       await supabase.auth.signOut();
       setUser(null);

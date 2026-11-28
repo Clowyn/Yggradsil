@@ -27,7 +27,18 @@ const getMiniMapNodeColor = (node: Node): string => {
 
 function SpellTreeFlow() {
   const { activeCharacterId, characters, setActiveCharacterId } = useCampaign();
-  const { locale } = useAuth();
+  const { user, isGM, locale } = useAuth();
+
+  const selectableCharacters = useMemo(
+    () =>
+      isGM
+        ? characters
+        : characters.filter((c) => Boolean(user?.id) && c.profile_id === user?.id),
+    [characters, isGM, user?.id]
+  );
+  const selectedCharacterValue = selectableCharacters.some((c) => c.id === activeCharacterId)
+    ? (activeCharacterId ?? '')
+    : (selectableCharacters[0]?.id ?? '');
 
   const {
     nodes,
@@ -280,16 +291,17 @@ function SpellTreeFlow() {
 
         {/* Right: XP Display & Progress Panel */}
         <div className="arcane-glass px-4 py-2.5 border border-amber-900/35 min-w-[220px] pointer-events-auto bg-[#0e1017]/90 backdrop-blur-md self-end md:self-auto shadow-xl rounded-2xl">
-          {characters && characters.length > 1 ? (
+          {(isGM || selectableCharacters.length > 1) && selectableCharacters.length > 0 ? (
             <div className="flex items-center gap-2 mb-1.5 bg-black/40 rounded-xl px-2.5 py-1 border border-amber-900/30">
               <Users size={12} className="text-amber-400 shrink-0" />
               <div className="flex flex-col flex-1 min-w-0">
                 <select
-                  value={activeCharacterId || ''}
+                  data-testid="spell-tree-character-selector"
+                  value={selectedCharacterValue}
                   onChange={(e) => setActiveCharacterId(e.target.value)}
                   className="bg-transparent text-[11px] text-amber-200 font-cinzel font-bold outline-none cursor-pointer w-full truncate border-none p-0"
                 >
-                  {characters.map((char) => (
+                  {selectableCharacters.map((char) => (
                     <option key={char.id} value={char.id} className="bg-[#0e1017] text-amber-100">
                       {char.name} (#{char.id.slice(0, 4)} · {char.subclass?.name_tr || char.subclass?.name_en || char.subclass?.key || 'Temel'})
                     </option>

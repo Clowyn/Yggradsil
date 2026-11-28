@@ -22,54 +22,108 @@ export function useCampaign() {
   return ctx;
 }
 
+const LEGACY_ACTIVE_CHAR_KEY = 'dnd_active_character_id';
+
+function getActiveCharStorageKey(userId: string): string {
+  return `dnd_active_character_id_${userId}`;
+}
+
+function clearLegacyActiveCharKey(): void {
+  try {
+    localStorage.removeItem(LEGACY_ACTIVE_CHAR_KEY);
+  } catch {
+    // ignore
+  }
+}
+
 export function CampaignProvider({ children }: { children: ReactNode }) {
-  const { user, profile } = useAuth();
+  const { user, profile, isGM } = useAuth();
+  const userId = user?.id ?? null;
   const [campaign, setCampaign] = useState<Campaign | null>(null);
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
-  const [activeCharacterId, setActiveCharacterIdState] = useState<string | null>(() => {
-    try {
-      return localStorage.getItem('dnd_active_character_id');
-    } catch {
-      return null;
-    }
-  });
+  const [activeCharacterId, setActiveCharacterIdState] = useState<string | null>(null);
 
-  const setActiveCharacterId = useCallback((id: string | null) => {
-    setActiveCharacterIdState(id);
-    try {
-      if (id) {
-        localStorage.setItem('dnd_active_character_id', id);
-      } else {
-        localStorage.removeItem('dnd_active_character_id');
+  const setActiveCharacterId = useCallback(
+    (id: string | null) => {
+      setActiveCharacterIdState(id);
+      try {
+        clearLegacyActiveCharKey();
+        if (userId) {
+          const scopedKey = getActiveCharStorageKey(userId);
+          if (id) {
+            localStorage.setItem(scopedKey, id);
+          } else {
+            localStorage.removeItem(scopedKey);
+          }
+        }
+      } catch {
+        // ignore
       }
-    } catch {
-      // ignore
-    }
-  }, []);
+    },
+    [userId]
+  );
 
   const [loading, setLoading] = useState(() => Boolean(user && profile));
 
-  // Track user to only clear state on actual logout transition
-  const wasLoggedInRef = useRef(Boolean(user && profile));
+  // Track user ID across sessions so switching accounts or logging out resets character state cleanly
+  const lastUserIdRef = useRef<string | null>(user && profile ? user.id : null);
 
   // Load campaign for user
   useEffect(() => {
+    let isCancelled = false;
+
     if (!user || !profile) {
-      if (wasLoggedInRef.current) {
-        wasLoggedInRef.current = false;
+      if (lastUserIdRef.current !== null) {
+        lastUserIdRef.current = null;
+        clearLegacyActiveCharKey();
         setCampaign(null);
         setMembers([]);
         setCharacters([]);
-        setActiveCharacterId(null);
+        setActiveCharacterIdState(null);
         setLoading(false);
       }
       return;
     }
 
-    wasLoggedInRef.current = true;
+    const prevUserId = lastUserIdRef.current;
+    lastUserIdRef.current = user.id;
+    clearLegacyActiveCharKey();
+
+    const fetchScopedCharacters = async (campaignId: string): Promise<Character[]> => {
+      let query = supabase
+        .from('characters')
+        .select(`
+          *,
+          race:race_definitions(
+            *,
+            tier:race_tiers(*)
+          ),
+          subclass:subclass_definitions(
+            *,
+            category:class_categories(*)
+          ),
+          profile:profiles(*)
+        `)
+        .eq('campaign_id', campaignId);
+
+      if (!isGM) {
+        query = query.eq('profile_id', user.id);
+      }
+
+      const { data, error } = await query;
+      if (error || !data) return [];
+      const typed = data as unknown as Character[];
+      return isGM ? typed : typed.filter((c) => c.profile_id === user.id);
+    };
 
     const loadCampaignData = async () => {
+      if (prevUserId && prevUserId !== user.id) {
+        setCampaign(null);
+        setMembers([]);
+        setCharacters([]);
+        setActiveCharacterIdState(null);
+      }
       setLoading(true);
       try {
         // 1. Find campaign membership for user
@@ -78,6 +132,7 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
           .select('campaign_id')
           .eq('profile_id', user.id);
 
+        if (isCancelled) return;
         if (memError) throw memError;
 
         let activeCampaignId: string | null = null;
@@ -94,13 +149,18 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
               .eq('gm_id', user.id)
               .limit(1);
 
+            if (isCancelled) return;
+
             if (gmCampaigns && gmCampaigns.length > 0) {
               activeCampaignId = gmCampaigns[0].id;
-              await supabase.from('campaign_members').insert({
-                campaign_id: activeCampaignId,
-                profile_id: user.id,
-                role: 'gm',
-              });
+              await supabase.from('campaign_members').upsert(
+                {
+                  campaign_id: activeCampaignId,
+                  profile_id: user.id,
+                  role: 'gm',
+                },
+                { onConflict: 'campaign_id,profile_id', ignoreDuplicates: true }
+              );
             } else {
               // Check if any campaign exists in DB
               const { data: existingCamps } = await supabase
@@ -108,13 +168,18 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
                 .select('id')
                 .limit(1);
 
+              if (isCancelled) return;
+
               if (existingCamps && existingCamps.length > 0) {
                 activeCampaignId = existingCamps[0].id;
-                await supabase.from('campaign_members').insert({
-                  campaign_id: activeCampaignId,
-                  profile_id: user.id,
-                  role: 'gm',
-                });
+                await supabase.from('campaign_members').upsert(
+                  {
+                    campaign_id: activeCampaignId,
+                    profile_id: user.id,
+                    role: 'gm',
+                  },
+                  { onConflict: 'campaign_id,profile_id', ignoreDuplicates: true }
+                );
               } else {
                 // Create a default story/campaign
                 const { data: newCampaign, error: createError } = await supabase
@@ -127,13 +192,18 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
                   .select()
                   .single();
 
+                if (isCancelled) return;
+
                 if (!createError && newCampaign) {
                   activeCampaignId = newCampaign.id;
-                  await supabase.from('campaign_members').insert({
-                    campaign_id: activeCampaignId,
-                    profile_id: user.id,
-                    role: 'gm',
-                  });
+                  await supabase.from('campaign_members').upsert(
+                    {
+                      campaign_id: activeCampaignId,
+                      profile_id: user.id,
+                      role: 'gm',
+                    },
+                    { onConflict: 'campaign_id,profile_id', ignoreDuplicates: true }
+                  );
                 }
               }
             }
@@ -145,40 +215,27 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
               .select('id')
               .limit(1);
 
+            if (isCancelled) return;
+
             if (allCampaigns && allCampaigns.length > 0) {
               activeCampaignId = allCampaigns[0].id;
-              await supabase.from('campaign_members').insert({
-                campaign_id: activeCampaignId,
-                profile_id: user.id,
-                role: 'player',
-              });
-            } else {
-              // No campaign exists in entire DB yet: create default campaign
-              const { data: newCampaign, error: createError } = await supabase
-                .from('campaigns')
-                .insert({
-                  name: 'Gölgeler Diyarı',
-                  gm_id: user.id,
-                  settings: { fog_radius: 80 },
-                })
-                .select()
-                .single();
-
-              if (!createError && newCampaign) {
-                activeCampaignId = newCampaign.id;
-                await supabase.from('campaign_members').insert({
+              await supabase.from('campaign_members').upsert(
+                {
                   campaign_id: activeCampaignId,
                   profile_id: user.id,
                   role: 'player',
-                });
-              }
+                },
+                { onConflict: 'campaign_id,profile_id', ignoreDuplicates: true }
+              );
             }
           }
         }
 
+        if (isCancelled) return;
+
         if (activeCampaignId) {
-          // Parallelize campaign details, members, and characters queries to eradicate waterfalls
-          const [campDetailsRes, membersRes, charRes] = await Promise.all([
+          // Parallelize campaign details, members, and scoped characters queries
+          const [campDetailsRes, membersRes, scopedChars] = await Promise.all([
             supabase
               .from('campaigns')
               .select('*')
@@ -188,26 +245,14 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
               .from('campaign_members')
               .select('*, profile:profiles(*)')
               .eq('campaign_id', activeCampaignId),
-            supabase
-              .from('characters')
-              .select(`
-                *,
-                race:race_definitions(
-                  *,
-                  tier:race_tiers(*)
-                ),
-                subclass:subclass_definitions(
-                  *,
-                  category:class_categories(*)
-                ),
-                profile:profiles(*)
-              `)
-              .eq('campaign_id', activeCampaignId),
+            fetchScopedCharacters(activeCampaignId),
           ]);
+
+          if (isCancelled) return;
 
           let campDetails = campDetailsRes.data;
           let membersData = membersRes.data || [];
-          let charsData = (charRes.data as unknown as Character[]) || [];
+          let charsData = scopedChars;
 
           if (!campDetails) {
             // If activeCampaignId didn't return a campaign, try fallback
@@ -216,32 +261,23 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
               .select('*')
               .limit(1)
               .maybeSingle();
+
+            if (isCancelled) return;
+
             if (fallbackCamp) {
               campDetails = fallbackCamp;
-              activeCampaignId = fallbackCamp.id;
+              const fallbackCampaignId = String(fallbackCamp.id);
+              activeCampaignId = fallbackCampaignId;
               const [fallbackMembers, fallbackChars] = await Promise.all([
                 supabase
                   .from('campaign_members')
                   .select('*, profile:profiles(*)')
-                  .eq('campaign_id', activeCampaignId),
-                supabase
-                  .from('characters')
-                  .select(`
-                    *,
-                    race:race_definitions(
-                      *,
-                      tier:race_tiers(*)
-                    ),
-                    subclass:subclass_definitions(
-                      *,
-                      category:class_categories(*)
-                    ),
-                    profile:profiles(*)
-                  `)
-                  .eq('campaign_id', activeCampaignId),
+                  .eq('campaign_id', fallbackCampaignId),
+                fetchScopedCharacters(fallbackCampaignId),
               ]);
+              if (isCancelled) return;
               membersData = fallbackMembers.data || [];
-              charsData = (fallbackChars.data as unknown as Character[]) || [];
+              charsData = fallbackChars;
             }
           }
 
@@ -250,19 +286,21 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
 
           let savedId: string | null = null;
           try {
-            savedId = localStorage.getItem('dnd_active_character_id');
+            savedId = localStorage.getItem(getActiveCharStorageKey(user.id));
           } catch {
             // ignore
           }
 
-          const savedChar = savedId ? charsData.find(c => c.id === savedId) : null;
+          const savedChar = savedId
+            ? charsData.find((c) => c.id === savedId && (isGM || c.profile_id === user.id))
+            : null;
           if (savedChar) {
             setActiveCharacterId(savedChar.id);
           } else {
             const userCharacter = charsData.find((c: Character) => c.profile_id === user.id);
             if (userCharacter) {
               setActiveCharacterId(userCharacter.id);
-            } else if (profile?.role === 'gm' || profile?.role === 'admin') {
+            } else if (isGM) {
               setActiveCharacterId(charsData[0]?.id || null);
             } else {
               setActiveCharacterId(null);
@@ -281,29 +319,35 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
       } catch (err) {
         console.error('Error loading campaign data:', err);
       } finally {
-        setLoading(false);
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
     loadCampaignData();
-  }, [user, profile, setActiveCharacterId]);
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [user, profile, isGM, setActiveCharacterId]);
 
   useEffect(() => {
-    if (!campaign?.id) return;
+    if (!campaign?.id || !user?.id) return;
 
+    let isCancelled = false;
     const channel = supabase
-      .channel(`campaign-characters-context-${campaign.id}`)
+      .channel(`campaign-characters-context-${campaign.id}-${user.id}`)
       .on(
         'postgres_changes',
         {
           event: '*',
           schema: 'public',
           table: 'characters',
-          filter: `campaign_id=eq.${campaign.id}`
+          filter: isGM ? `campaign_id=eq.${campaign.id}` : `profile_id=eq.${user.id}`,
         },
         async () => {
-          // Refetch characters
-          const { data: charData, error: charError } = await supabase
+          let query = supabase
             .from('characters')
             .select(`
               *,
@@ -319,12 +363,28 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
             `)
             .eq('campaign_id', campaign.id);
 
+          if (!isGM) {
+            query = query.eq('profile_id', user.id);
+          }
+
+          const { data: charData, error: charError } = await query;
+          if (isCancelled) return;
+
           if (!charError && charData) {
-            setCharacters((charData as unknown as Character[]) || []);
-            // Update active character if necessary
-            if (activeCharacterId) {
-               const stillExists = charData.find(c => c.id === activeCharacterId);
-               if (!stillExists) setActiveCharacterId(null);
+            const typed = charData as unknown as Character[];
+            const filteredChars = isGM ? typed : typed.filter((c) => c.profile_id === user.id);
+            setCharacters(filteredChars);
+
+            const currentStillValid = activeCharacterId
+              ? filteredChars.some(
+                  (c) => c.id === activeCharacterId && (isGM || c.profile_id === user.id)
+                )
+              : false;
+
+            if (!currentStillValid) {
+              const ownChar = filteredChars.find((c) => c.profile_id === user.id);
+              const nextId = ownChar?.id || (isGM ? filteredChars[0]?.id || null : null);
+              setActiveCharacterId(nextId);
             }
           }
         }
@@ -332,9 +392,10 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
       .subscribe();
 
     return () => {
+      isCancelled = true;
       supabase.removeChannel(channel);
     };
-  }, [campaign?.id, activeCharacterId, setActiveCharacterId]);
+  }, [campaign?.id, user?.id, isGM, activeCharacterId, setActiveCharacterId]);
 
   const createCampaign = useCallback(async (name: string) => {
     if (!user) return;

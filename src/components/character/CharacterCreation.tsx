@@ -46,6 +46,7 @@ export function CharacterCreation() {
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
   const [selectedSubclass, setSelectedSubclass] = useState<string | null>(null);
   const [characterName, setCharacterName] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const canNext = (): boolean => {
     switch (step) {
@@ -73,6 +74,7 @@ export function CharacterCreation() {
   };
 
   const handleConfirm = async () => {
+    if (isSubmitting) return;
     try {
       if (!user) {
         arcaneToast.error(locale === 'tr' ? 'Oturum açmadınız!' : 'Not logged in!');
@@ -82,30 +84,29 @@ export function CharacterCreation() {
         arcaneToast.warning(locale === 'tr' ? 'Hikaye yükleniyor, lütfen bekleyin...' : 'Story is still loading, please wait...');
         return;
       }
+      setIsSubmitting(true);
       let activeCampaign = campaign;
       if (!activeCampaign) {
-        // Fallback: resolve or create a campaign on the fly
+        // Fallback: resolve existing campaign
         const { data: campList } = await supabase.from('campaigns').select('*').limit(1);
         if (campList && campList.length > 0) {
           activeCampaign = campList[0];
-        } else {
-          const { data: newCamp } = await supabase.from('campaigns').insert({
-            name: 'Gölgeler Diyarı',
-            settings: { fog_radius: 80 }
-          }).select().single();
-          if (newCamp) activeCampaign = newCamp;
         }
 
         if (activeCampaign) {
-          await supabase.from('campaign_members').upsert({
-            campaign_id: activeCampaign.id,
-            profile_id: user.id,
-            role: 'player'
-          });
+          await supabase.from('campaign_members').upsert(
+            {
+              campaign_id: activeCampaign.id,
+              profile_id: user.id,
+              role: 'player',
+            },
+            { onConflict: 'campaign_id,profile_id', ignoreDuplicates: true }
+          );
         }
       }
 
       if (!activeCampaign) {
+        setIsSubmitting(false);
         console.error('Campaign is null. Check browser console for RLS or Supabase errors.');
         arcaneToast.error(
           locale === 'tr'
@@ -187,6 +188,7 @@ export function CharacterCreation() {
         window.location.reload();
       }, 900);
     } catch (err) {
+      setIsSubmitting(false);
       console.error('Error creating character:', err);
       arcaneToast.error(locale === 'tr' ? 'Karakter oluşturulurken hata oluştu.' : 'Failed to create character.');
     }
@@ -210,6 +212,7 @@ export function CharacterCreation() {
             raceKey={selectedRace}
             subclassKey={selectedSubclass}
             onConfirm={handleConfirm}
+            isSubmitting={isSubmitting}
           />
         );
       default:

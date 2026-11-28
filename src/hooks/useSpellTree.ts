@@ -154,7 +154,7 @@ interface SpellTreeCharacter {
 
 const MOCK_CHARACTER: SpellTreeCharacter = {
   id: 'mock-character-id',
-  name: 'jhn',
+  name: 'Arcane Apprentice',
   level: 5,
   xp_available: 1000,
   subclass: {
@@ -507,8 +507,22 @@ export function useSpellTree(characterId: string | null) {
   }, [characterId]);
 
   useEffect(() => {
+    let isCancelled = false;
+
     if (!characterId) {
-      return;
+      queueMicrotask(() => {
+        if (isCancelled) return;
+        setLoading(false);
+        setError(null);
+        setIsFallbackMode(true);
+        setCharacterSpells([]);
+        setCharacter(MOCK_CHARACTER);
+        setSpells(MOCK_SPELLS);
+        setSpellTrees(cachedSpellTrees || MOCK_SPELL_TREES);
+      });
+      return () => {
+        isCancelled = true;
+      };
     }
 
     const loadData = async () => {
@@ -528,22 +542,25 @@ export function useSpellTree(characterId: string | null) {
             .eq('character_id', characterId)
         ]);
 
+        if (isCancelled) return;
         if (charRes.error) throw charRes.error;
         if (charSpellsRes.error) throw charSpellsRes.error;
 
         const charData = charRes.data as unknown as SpellTreeCharacter;
-        setCharacter(charData);
-        setSpellTrees(treesData);
-        setCharacterSpells(charSpellsRes.data || []);
-
         const targetTreeIds = getMatchingTreeIds(charData, treesData);
         const scopedSpells = targetTreeIds.length > 0
           ? await fetchSpellsForTrees(targetTreeIds)
           : [];
 
+        if (isCancelled) return;
+
+        setCharacter(charData);
+        setSpellTrees(treesData);
+        setCharacterSpells(charSpellsRes.data || []);
         setSpells(scopedSpells);
         setIsFallbackMode(false);
       } catch (err: unknown) {
+        if (isCancelled) return;
         const errMsg = err instanceof Error ? err.message : String(err);
         if (errMsg.includes('relation not found') || errMsg.includes('schema cache')) {
           console.warn('Database error (relation/schema cache), falling back to mock data:', err);
@@ -555,11 +572,17 @@ export function useSpellTree(characterId: string | null) {
         setSpells(MOCK_SPELLS);
         setCharacter(MOCK_CHARACTER);
       } finally {
-        setLoading(false);
+        if (!isCancelled) {
+          setLoading(false);
+        }
       }
     };
 
     loadData();
+
+    return () => {
+      isCancelled = true;
+    };
   }, [characterId, reloadToken]);
 
   // Compute effective character and unlocked spells depending on mode

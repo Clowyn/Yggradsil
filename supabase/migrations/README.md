@@ -30,6 +30,9 @@ Bu dizin, D&D Sefer Yönetim Uygulaması için hazırlanan R6 gereksinimi kapsam
 5. **`07_gm_bulk_teach_spells.sql`**:
    - **Amaç**: `public.gm_teach_spells(p_character_id uuid, p_spell_ids uuid[])` SECURITY DEFINER fonksiyonunu tanımlayarak GM ekranından toplu büyü öğretiminin RLS kısıtlamalarına takılmadan tek RPC ile çalıştırılabilmesini sağlar.
 
+6. **`13_character_profile_isolation_rls.sql`**:
+   - **Amaç**: `characters`, `character_stats`, `character_skills`, `character_spells`, `inventory_items`, `xp_ledger`, `map_tokens`, `map_state`, `campaigns`, `campaign_members` ve `profiles` tablolarında hesap bazlı sıkı RLS izolasyonu uygular; yalnızca kendi karakterlerine ve GM/Admin yetkisine izin verir.
+
 ## Nasıl Uygulanır? (How to Apply)
 
 ### Yöntem 1: Supabase Dashboard SQL Editor (Önerilen)

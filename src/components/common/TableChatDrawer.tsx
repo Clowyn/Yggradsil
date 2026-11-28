@@ -33,12 +33,23 @@ import type { CampaignMessage } from '../../lib/types';
 
 export function TableChatDrawer() {
   const { user, profile, isGM, isAdmin, locale } = useAuth();
-  const { campaign, characters, activeCharacterId } = useCampaign();
+  const { campaign, members, characters, activeCharacterId } = useCampaign();
   const isTr = locale === 'tr';
+  const userId = user?.id ?? null;
+  const campaignId = campaign?.id ?? null;
+  const campaignGmId = campaign?.gm_id ?? null;
+
+  const ownedCharacters = useMemo(
+    () =>
+      isGM
+        ? characters
+        : characters.filter((c) => Boolean(userId) && c.profile_id === userId),
+    [characters, isGM, userId]
+  );
 
   const activeCharacter = useMemo(
-    () => characters.find((c) => c.id === activeCharacterId) || characters[0] || null,
-    [characters, activeCharacterId]
+    () => ownedCharacters.find((c) => c.id === activeCharacterId) || ownedCharacters[0] || null,
+    [ownedCharacters, activeCharacterId]
   );
 
   const [state, setState] = useState<TableChannelState>({
@@ -154,18 +165,41 @@ export function TableChatDrawer() {
     const opts: Array<{ id: string; profileId: string | null; label: string }> = [
       {
         id: 'GM',
-        profileId: campaign?.gm_id || null,
+        profileId: campaignGmId,
         label: isTr ? 'GM (Oyun Yöneticisi)' : 'GM (Loremaster)',
       },
     ];
-    characters.forEach((c) => {
-      opts.push({
-        id: c.profile_id || c.id,
-        profileId: c.profile_id || null,
-        label: c.name,
+    const seenIds = new Set<string>(['GM']);
+    if (campaignGmId) seenIds.add(campaignGmId);
+
+    if (isGM) {
+      characters.forEach((c) => {
+        const optId = c.profile_id || c.id;
+        if (!seenIds.has(optId)) {
+          seenIds.add(optId);
+          opts.push({
+            id: optId,
+            profileId: c.profile_id || null,
+            label: c.name,
+          });
+        }
       });
-    });
-    if (opts.length === 1) {
+    } else {
+      members.forEach((m) => {
+        if (!m.profile_id || m.profile_id === userId || seenIds.has(m.profile_id)) return;
+        seenIds.add(m.profile_id);
+        opts.push({
+          id: m.profile_id,
+          profileId: m.profile_id,
+          label: m.profile?.username || 'Adventurer',
+        });
+      });
+    }
+
+    if (
+      opts.length === 1 &&
+      (!campaignId || campaignId === 'local' || campaignId.startsWith('demo-'))
+    ) {
       opts.push(
         { id: 'Kael (Fighter)', profileId: null, label: 'Kael (Fighter)' },
         { id: 'Lyria (Mage)', profileId: null, label: 'Lyria (Mage)' },
@@ -173,7 +207,7 @@ export function TableChatDrawer() {
       );
     }
     return opts;
-  }, [characters, campaign?.gm_id, isTr]);
+  }, [isGM, characters, members, campaignGmId, campaignId, userId, isTr]);
 
   const handleSend = async (e: React.FormEvent) => {
     e.preventDefault();

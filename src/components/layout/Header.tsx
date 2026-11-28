@@ -38,8 +38,14 @@ export interface HeaderProps {
 }
 
 export function Header({ onToggleSidebar }: HeaderProps) {
-  const { locale, setLocale, signOut, profile, isGM } = useAuth();
+  const { user, locale, setLocale, signOut, profile, isGM } = useAuth();
   const { campaign, characters, activeCharacterId, setActiveCharacterId } = useCampaign();
+  const selectableCharacters = isGM
+    ? characters
+    : characters.filter((c) => Boolean(user?.id) && c.profile_id === user?.id);
+  const selectedCharacterValue = selectableCharacters.some((c) => c.id === activeCharacterId)
+    ? (activeCharacterId ?? '')
+    : (selectableCharacters[0]?.id ?? '');
   const [muted, setMuted] = useState(isAudioMuted);
   const [unreadChat, setUnreadChat] = useState(0);
   const [ambientState, setAmbientState] = useState(getAmbientEngineState);
@@ -227,20 +233,20 @@ export function Header({ onToggleSidebar }: HeaderProps) {
       {/* Right side controls */}
       <div className="flex items-center gap-1.5 sm:gap-2.5 ml-auto">
         {/* Active Character Selector (Accessible on Mobile, Tablet & Desktop) */}
-        {(isGM || (characters && characters.length > 1)) && characters && characters.length > 0 && (
+        {(isGM || selectableCharacters.length > 1) && selectableCharacters.length > 0 && (
           <div className="flex items-center gap-1 sm:gap-2 mr-0.5 sm:mr-1">
             <Users size={13} className="hidden sm:block text-amber-400/80 shrink-0" />
             <select
               data-testid="header-character-selector"
               aria-label={locale === 'tr' ? 'Aktif Karakter Seçimi' : 'Active Character Selection'}
-              value={activeCharacterId || ''}
+              value={selectedCharacterValue}
               onChange={(e) => {
                 playSound('lock_click');
                 setActiveCharacterId(e.target.value);
               }}
               className="bg-[#0e1017]/95 border border-amber-900/40 text-amber-100 text-[11px] sm:text-xs rounded-lg px-2 sm:px-2.5 py-1.5 outline-none focus:border-amber-500/60 focus:ring-1 focus:ring-amber-500/30 max-w-[105px] sm:max-w-[190px] md:max-w-xs font-inter truncate cursor-pointer shadow-sm"
             >
-              {characters.map((char) => (
+              {selectableCharacters.map((char) => (
                 <option key={char.id} value={char.id}>
                   {char.name} (Lv.{char.level})
                 </option>

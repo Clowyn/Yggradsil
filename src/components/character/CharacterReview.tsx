@@ -8,9 +8,17 @@ interface Props {
   raceKey: string | null;
   subclassKey: string | null;
   onConfirm: () => void;
+  isSubmitting?: boolean;
 }
 
-export function CharacterReview({ characterName, onNameChange, raceKey, subclassKey, onConfirm }: Props) {
+export function CharacterReview({
+  characterName,
+  onNameChange,
+  raceKey,
+  subclassKey,
+  onConfirm,
+  isSubmitting = false,
+}: Props) {
   const { locale } = useAuth();
   const race = RACES.find(r => r.key === raceKey);
   const subclass = SUBCLASSES.find(s => s.key === subclassKey);
@@ -118,19 +126,27 @@ export function CharacterReview({ characterName, onNameChange, raceKey, subclass
       {/* Create Button */}
       <button
         onClick={onConfirm}
-        disabled={!characterName.trim()}
+        disabled={!characterName.trim() || isSubmitting}
         className="w-full py-5 rounded-2xl font-[Cinzel] text-lg sm:text-xl font-black tracking-wide transition-all duration-300 disabled:opacity-30 disabled:cursor-not-allowed cursor-pointer hover:scale-[1.02] active:scale-[0.98] shadow-2xl"
         style={{
-          background: characterName.trim()
-            ? 'linear-gradient(135deg, #ffd700 0%, #f59e0b 50%, #d97706 100%)'
-            : '#27272a',
-          color: characterName.trim() ? '#0a0a0f' : '#71717a',
-          boxShadow: characterName.trim()
-            ? '0 0 30px rgba(245, 158, 11, 0.5), 0 0 60px rgba(251, 191, 36, 0.25)'
-            : 'none',
+          background:
+            characterName.trim() && !isSubmitting
+              ? 'linear-gradient(135deg, #ffd700 0%, #f59e0b 50%, #d97706 100%)'
+              : '#27272a',
+          color: characterName.trim() && !isSubmitting ? '#0a0a0f' : '#71717a',
+          boxShadow:
+            characterName.trim() && !isSubmitting
+              ? '0 0 30px rgba(245, 158, 11, 0.5), 0 0 60px rgba(251, 191, 36, 0.25)'
+              : 'none',
         }}
       >
-        {locale === 'tr' ? '⚔️ Karakteri Oluştur' : '⚔️ Create Character'}
+        {isSubmitting
+          ? locale === 'tr'
+            ? '⏳ Oluşturuluyor...'
+            : '⏳ Creating...'
+          : locale === 'tr'
+            ? '⚔️ Karakteri Oluştur'
+            : '⚔️ Create Character'}
       </button>
     </div>
   );

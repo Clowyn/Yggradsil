@@ -146,7 +146,7 @@ export function FireParticleOverlay({
     }
 
     const render = (now: number) => {
-      const elapsed = now - startTime;
+      const elapsed = Math.max(0, now - startTime);
       const progress = mode === 'inferno' ? Math.min(1, elapsed / totalMs) : 0.35;
       const intensity =
         mode === 'inferno'
