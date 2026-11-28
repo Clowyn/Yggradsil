@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
 import type { Profile, Locale, UserRole } from '../lib/types';
-import { supabase } from '../lib/supabase';
+import { supabase, getAuthRedirectUrl, INITIAL_AUTH_CALLBACK, type InitialAuthCallback } from '../lib/supabase';
+import { arcaneToast } from '../lib/toast';
 
 interface AuthState {
   user: { id: string; email: string } | null;
@@ -9,10 +10,25 @@ interface AuthState {
   isGM: boolean;
   loading: boolean;
   locale: Locale;
+  authCallbackError: string | null;
+  clearAuthCallbackError: () => void;
   setLocale: (l: Locale) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, username: string) => Promise<void>;
   signOut: () => Promise<void>;
+}
+
+function formatAuthCallbackError(callback: InitialAuthCallback): string | null {
+  if (!callback.error && !callback.errorCode && !callback.errorDescription) {
+    return null;
+  }
+  if (
+    callback.errorCode === 'otp_expired' ||
+    (callback.errorDescription && /expired|invalid/i.test(callback.errorDescription))
+  ) {
+    return 'E-posta onay bağlantısının süresi dolmuş veya daha önce kullanılmış. Hesabınız onaylandıysa doğrudan giriş yapabilirsiniz.';
+  }
+  return callback.errorDescription || callback.error || 'E-posta doğrulama bağlantısı geçersiz.';
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -28,10 +44,18 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [locale, setLocale] = useState<Locale>('en');
+  const [authCallbackError, setAuthCallbackError] = useState<string | null>(() =>
+    formatAuthCallbackError(INITIAL_AUTH_CALLBACK)
+  );
   const localeRef = useRef<Locale>(locale);
+  const signupToastShownRef = useRef(false);
   useEffect(() => {
     localeRef.current = locale;
   }, [locale]);
+
+  const clearAuthCallbackError = useCallback(() => {
+    setAuthCallbackError(null);
+  }, []);
 
   const isAdmin = profile?.role === 'admin';
   const isGM = profile?.role === 'gm' || profile?.role === 'admin';
@@ -39,7 +63,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   // In-flight profile fetch deduplication map
   const inFlightProfileFetchRef = useRef<Map<string, Promise<Profile | null>>>(new Map());
 
-  const fetchProfile = useCallback(async (userId: string, email?: string, metaUsername?: string) => {
+  const fetchProfile = useCallback(async (userId: string, email?: string, metaUsername?: string, metaLocale?: string) => {
     if (inFlightProfileFetchRef.current.has(userId)) {
       return inFlightProfileFetchRef.current.get(userId);
     }
@@ -92,6 +116,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
             // ignore
           }
 
+          const effectiveLocale: Locale =
+            metaLocale === 'tr' || metaLocale === 'en' ? metaLocale : localeRef.current;
           const username = metaUsername?.trim() || (email ? email.split('@')[0] : 'Adventurer');
           const { data: newProfile, error: insertError } = await supabase
             .from('profiles')
@@ -99,13 +125,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
               id: userId,
               username,
               role,
-              locale: localeRef.current,
+              locale: effectiveLocale,
             })
             .select()
             .single();
 
           if (!insertError && newProfile) {
             setProfile(newProfile);
+            if (newProfile.locale) {
+              setLocale(newProfile.locale as Locale);
+            }
             return newProfile;
           } else {
             setProfile(null);
@@ -135,14 +164,71 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }, 6000);
 
+    // Strip processed auth error params from URL so page refreshes do not replay stale errors
+    if (
+      typeof window !== 'undefined' &&
+      (INITIAL_AUTH_CALLBACK.error ||
+        INITIAL_AUTH_CALLBACK.errorCode ||
+        INITIAL_AUTH_CALLBACK.errorDescription)
+    ) {
+      try {
+        const currentUrl = new URL(window.location.href);
+        currentUrl.searchParams.delete('error');
+        currentUrl.searchParams.delete('error_code');
+        currentUrl.searchParams.delete('error_description');
+
+        if (currentUrl.hash) {
+          const hashParams = new URLSearchParams(currentUrl.hash.slice(1));
+          hashParams.delete('error');
+          hashParams.delete('error_code');
+          hashParams.delete('error_description');
+          const nextHash = hashParams.toString();
+          currentUrl.hash = nextHash ? `#${nextHash}` : '';
+        }
+
+        window.history.replaceState(window.history.state, '', currentUrl.toString());
+      } catch {
+        // ignore history API errors
+      }
+    }
+
+    const handleAuthenticatedSession = async (sessionUser: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }) => {
+      setUser({ id: sessionUser.id, email: sessionUser.email ?? '' });
+      if (INITIAL_AUTH_CALLBACK.type === 'signup' && !signupToastShownRef.current) {
+        signupToastShownRef.current = true;
+        arcaneToast.success("E-posta adresiniz doğrulandı! Yggdrasil'e hoş geldiniz.", 'EMAIL VERIFIED');
+      }
+      const metaUsername =
+        typeof sessionUser.user_metadata?.username === 'string'
+          ? sessionUser.user_metadata.username
+          : undefined;
+      const metaLocale =
+        typeof sessionUser.user_metadata?.locale === 'string'
+          ? sessionUser.user_metadata.locale
+          : undefined;
+      await fetchProfile(sessionUser.id, sessionUser.email, metaUsername, metaLocale);
+    };
+
     const checkSession = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         if (!isMounted) return;
+
+        // Strip trailing bare '#' left behind when GoTrue clears window.location.hash
+        if (typeof window !== 'undefined' && window.location.href.endsWith('#')) {
+          try {
+            window.history.replaceState(window.history.state, '', window.location.href.slice(0, -1));
+          } catch {
+            // ignore history API errors
+          }
+        }
+
         if (session?.user) {
-          setUser({ id: session.user.id, email: session.user.email ?? '' });
-          const metaUsername = typeof session.user.user_metadata?.username === 'string' ? session.user.user_metadata.username : undefined;
-          await fetchProfile(session.user.id, session.user.email, metaUsername);
+          await handleAuthenticatedSession(session.user);
         } else {
           setUser(null);
           setProfile(null);
@@ -164,9 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (event === 'INITIAL_SESSION') return;
 
       if (session?.user) {
-        setUser({ id: session.user.id, email: session.user.email ?? '' });
-        const metaUsername = typeof session.user.user_metadata?.username === 'string' ? session.user.user_metadata.username : undefined;
-        await fetchProfile(session.user.id, session.user.email, metaUsername);
+        await handleAuthenticatedSession(session.user);
       } else {
         setUser(null);
         setProfile(null);
@@ -234,6 +318,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signIn = useCallback(async (email: string, password: string) => {
     setLoading(true);
+    setAuthCallbackError(null);
     const { error } = await supabase.auth.signInWithPassword({ email, password });
     if (error) {
       setLoading(false);
@@ -243,11 +328,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signUp = useCallback(async (email: string, password: string, username: string) => {
     setLoading(true);
+    const emailRedirectTo = getAuthRedirectUrl();
     // 1. Sign up user in Supabase auth (persist username & locale in metadata so it survives email confirmation)
     const { data, error: authError } = await supabase.auth.signUp({
       email,
       password,
       options: {
+        ...(emailRedirectTo ? { emailRedirectTo } : {}),
         data: {
           username: username.trim(),
           locale,
@@ -318,11 +405,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isGM,
     loading,
     locale,
+    authCallbackError,
+    clearAuthCallbackError,
     setLocale: handleSetLocale,
     signIn,
     signUp,
     signOut,
-  }), [user, profile, isAdmin, isGM, loading, locale, handleSetLocale, signIn, signUp, signOut]);
+  }), [user, profile, isAdmin, isGM, loading, locale, authCallbackError, clearAuthCallbackError, handleSetLocale, signIn, signUp, signOut]);
 
   return (
     <AuthContext.Provider value={value}>

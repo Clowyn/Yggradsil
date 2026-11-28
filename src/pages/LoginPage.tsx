@@ -2,12 +2,24 @@ import { useState } from 'react';
 import { Navigate } from 'react-router-dom';
 import { LoginForm } from '../components/auth/LoginForm';
 import { RegisterForm } from '../components/auth/RegisterForm';
+import { ArcaneLoadingFallback } from '../components/common/ArcaneLoadingFallback';
 import { useAuth } from '../contexts/AuthContext';
+import { INITIAL_AUTH_CALLBACK } from '../lib/supabase';
 import { Flame, Shield, Scroll } from 'lucide-react';
 
 export function LoginPage() {
-  const { user } = useAuth();
+  const { user, loading } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
+
+  if (loading && (INITIAL_AUTH_CALLBACK.hasAccessToken || INITIAL_AUTH_CALLBACK.hasCode)) {
+    return (
+      <ArcaneLoadingFallback
+        fullScreen
+        message="VERIFYING EMAIL SEAL..."
+        subMessage="Completing your guild enrollment"
+      />
+    );
+  }
 
   // Redirect if already logged in
   if (user) return <Navigate to="/" replace />;

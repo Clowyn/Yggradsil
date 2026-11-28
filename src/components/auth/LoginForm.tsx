@@ -8,7 +8,7 @@ interface LoginFormProps {
 }
 
 export function LoginForm({ onToggle }: LoginFormProps) {
-  const { signIn, loading } = useAuth();
+  const { signIn, loading, authCallbackError, clearAuthCallbackError } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -16,6 +16,7 @@ export function LoginForm({ onToggle }: LoginFormProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    clearAuthCallbackError();
     try {
       playSound('lock_click');
       await signIn(email, password);
@@ -24,6 +25,8 @@ export function LoginForm({ onToggle }: LoginFormProps) {
       setError(err instanceof Error ? err.message : 'Authentication failure. Check your credentials.');
     }
   };
+
+  const displayError = error || authCallbackError;
 
   return (
     <div className="w-full max-w-md mx-auto animate-fade-in-up">
@@ -92,9 +95,12 @@ export function LoginForm({ onToggle }: LoginFormProps) {
           </div>
 
           {/* Error */}
-          {error && (
-            <p className="text-rose-300 text-xs font-inter text-center bg-rose-950/30 border border-rose-900/40 rounded-xl py-2 px-3 tracking-wide animate-fade-in-up">
-              {error}
+          {displayError && (
+            <p
+              data-testid="auth-error-message"
+              className="text-rose-300 text-xs font-inter text-center bg-rose-950/30 border border-rose-900/40 rounded-xl py-2 px-3 tracking-wide animate-fade-in-up"
+            >
+              {displayError}
             </p>
           )}
 
@@ -130,6 +136,7 @@ export function LoginForm({ onToggle }: LoginFormProps) {
           <button
             onClick={() => {
               playSound('paper_flip');
+              clearAuthCallbackError();
               onToggle();
             }}
             className="text-amber-400 hover:text-amber-200 font-cinzel font-bold underline underline-offset-4 transition-colors cursor-pointer"
