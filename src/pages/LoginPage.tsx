@@ -8,7 +8,7 @@ import { INITIAL_AUTH_CALLBACK } from '../lib/supabase';
 import { Flame, Shield, Scroll } from 'lucide-react';
 
 export function LoginPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, isPasswordRecovery } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
 
   if (loading && (INITIAL_AUTH_CALLBACK.hasAccessToken || INITIAL_AUTH_CALLBACK.hasCode)) {
@@ -20,6 +20,8 @@ export function LoginPage() {
       />
     );
   }
+
+  if (isPasswordRecovery) return <Navigate to="/reset-password" replace />;
 
   // Redirect if already logged in
   if (user) return <Navigate to="/" replace />;

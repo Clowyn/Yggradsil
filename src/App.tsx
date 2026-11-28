@@ -13,6 +13,7 @@ const AdminLayout = lazy(() => import('./components/admin/AdminLayout').then(m =
 
 // Lazy-loaded pages for route-based code-splitting
 const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m.LoginPage })));
+const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const CharacterPage = lazy(() => import('./pages/CharacterPage').then(m => ({ default: m.CharacterPage })));
 const SkillTreePage = lazy(() => import('./pages/SkillTreePage').then(m => ({ default: m.SkillTreePage })));
@@ -44,6 +45,9 @@ function App() {
             <Suspense fallback={<PageFallback />}>
               <Routes>
                 <Route path="/login" element={<LoginPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
+                <Route path="/forgot-password" element={<Navigate to="/reset-password" replace />} />
+                <Route path="/update-password" element={<Navigate to="/reset-password" replace />} />
 
                 {/* Main App Routes with Persistent Shell */}
                 <Route

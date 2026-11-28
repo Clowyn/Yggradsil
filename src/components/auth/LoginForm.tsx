@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router-dom';
 import { LogIn, Mail, Lock, ShieldCheck, Flame } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { playSound } from '../../lib/audio';
@@ -76,7 +77,17 @@ export function LoginForm({ onToggle }: LoginFormProps) {
           <div className="space-y-1">
             <label className="text-[11px] font-cinzel text-amber-200/80 uppercase tracking-wider flex items-center justify-between">
               <span>SECRET CIPHER</span>
-              <span className="text-stone-500 text-[9px] font-inter">ENCRYPTED</span>
+              <Link
+                to="/reset-password"
+                data-testid="forgot-password-link"
+                onClick={() => {
+                  playSound('paper_flip');
+                  clearAuthCallbackError();
+                }}
+                className="text-amber-400/85 hover:text-amber-200 text-[10px] font-cinzel font-semibold tracking-wider underline-offset-4 hover:underline transition-colors"
+              >
+                FORGOT CIPHER?
+              </Link>
             </label>
             <div className="relative">
               <Lock

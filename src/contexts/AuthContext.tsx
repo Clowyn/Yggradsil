@@ -10,11 +10,15 @@ interface AuthState {
   isGM: boolean;
   loading: boolean;
   locale: Locale;
+  isPasswordRecovery: boolean;
+  clearPasswordRecovery: () => void;
   authCallbackError: string | null;
   clearAuthCallbackError: () => void;
   setLocale: (l: Locale) => void;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string, username: string) => Promise<void>;
+  requestPasswordReset: (email: string) => Promise<void>;
+  updatePassword: (newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -44,6 +48,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [locale, setLocale] = useState<Locale>('en');
+  const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
+    () =>
+      INITIAL_AUTH_CALLBACK.type === 'recovery' &&
+      !INITIAL_AUTH_CALLBACK.error &&
+      !INITIAL_AUTH_CALLBACK.errorCode
+  );
   const [authCallbackError, setAuthCallbackError] = useState<string | null>(() =>
     formatAuthCallbackError(INITIAL_AUTH_CALLBACK)
   );
@@ -52,6 +62,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     localeRef.current = locale;
   }, [locale]);
+
+  const clearPasswordRecovery = useCallback(() => {
+    setIsPasswordRecovery(false);
+  }, []);
 
   const clearAuthCallbackError = useCallback(() => {
     setAuthCallbackError(null);
@@ -232,6 +246,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         } else {
           setUser(null);
           setProfile(null);
+          setIsPasswordRecovery(false);
+          if (INITIAL_AUTH_CALLBACK.type === 'recovery') {
+            setAuthCallbackError(
+              (prev) =>
+                prev ??
+                'Password reset link is invalid or has expired. Please request a new recovery email.'
+            );
+          }
           setLoading(false);
         }
       } catch (err) {
@@ -249,11 +271,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // Skip redundant initial event since checkSession handles it with local cache
       if (event === 'INITIAL_SESSION') return;
 
+      if (event === 'PASSWORD_RECOVERY') {
+        setIsPasswordRecovery(true);
+      }
+
       if (session?.user) {
         await handleAuthenticatedSession(session.user);
       } else {
         setUser(null);
         setProfile(null);
+        setIsPasswordRecovery(false);
         setLoading(false);
       }
     });
@@ -385,12 +412,33 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [locale]);
 
+  const requestPasswordReset = useCallback(async (email: string) => {
+    setAuthCallbackError(null);
+    const redirectTo = getAuthRedirectUrl('/reset-password');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      ...(redirectTo ? { redirectTo } : {}),
+    });
+    if (error) {
+      throw error;
+    }
+  }, []);
+
+  const updatePassword = useCallback(async (newPassword: string) => {
+    setAuthCallbackError(null);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw error;
+    }
+    setIsPasswordRecovery(false);
+  }, []);
+
   const signOut = useCallback(async () => {
     setLoading(true);
     try {
       await supabase.auth.signOut();
       setUser(null);
       setProfile(null);
+      setIsPasswordRecovery(false);
     } catch (err) {
       console.error('Error signing out:', err);
     } finally {
@@ -405,13 +453,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     isGM,
     loading,
     locale,
+    isPasswordRecovery,
+    clearPasswordRecovery,
     authCallbackError,
     clearAuthCallbackError,
     setLocale: handleSetLocale,
     signIn,
     signUp,
+    requestPasswordReset,
+    updatePassword,
     signOut,
-  }), [user, profile, isAdmin, isGM, loading, locale, authCallbackError, clearAuthCallbackError, handleSetLocale, signIn, signUp, signOut]);
+  }), [user, profile, isAdmin, isGM, loading, locale, isPasswordRecovery, clearPasswordRecovery, authCallbackError, clearAuthCallbackError, handleSetLocale, signIn, signUp, requestPasswordReset, updatePassword, signOut]);
 
   return (
     <AuthContext.Provider value={value}>

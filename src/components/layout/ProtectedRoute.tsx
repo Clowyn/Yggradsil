@@ -12,12 +12,13 @@ export function ProtectedRoute({
   requireGM?: boolean;
   requireAdmin?: boolean;
 }) {
-  const { user, isGM, isAdmin, loading } = useAuth();
+  const { user, isGM, isAdmin, loading, isPasswordRecovery } = useAuth();
 
   if (loading) {
     return <ArcaneLoadingFallback fullScreen message="VERIFYING SANCTUARY..." subMessage="Attuning realm permissions" />;
   }
 
+  if (isPasswordRecovery) return <Navigate to="/reset-password" replace />;
   if (!user) return <Navigate to="/login" replace />;
   if (requireAdmin && !isAdmin) return <Navigate to="/" replace />;
   if (requireGM && !isGM) return <Navigate to="/" replace />;
