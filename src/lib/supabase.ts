@@ -7,6 +7,7 @@ export interface InitialAuthCallback {
   type: string | null;
   hasAccessToken: boolean;
   hasCode: boolean;
+  tokenHash: string | null;
   error: string | null;
   errorCode: string | null;
   errorDescription: string | null;
@@ -16,6 +17,7 @@ const EMPTY_AUTH_CALLBACK: InitialAuthCallback = {
   type: null,
   hasAccessToken: false,
   hasCode: false,
+  tokenHash: null,
   error: null,
   errorCode: null,
   errorDescription: null,
@@ -35,6 +37,7 @@ export function parseAuthCallbackFromUrl(urlStr?: string): InitialAuthCallback {
       type: hashParams.get('type') || searchParams.get('type') || null,
       hasAccessToken: Boolean(hashParams.get('access_token')),
       hasCode: Boolean(searchParams.get('code')),
+      tokenHash: searchParams.get('token_hash') || hashParams.get('token_hash') || null,
       error: hashParams.get('error') || searchParams.get('error') || null,
       errorCode: hashParams.get('error_code') || searchParams.get('error_code') || null,
       errorDescription:

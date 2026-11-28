@@ -232,4 +232,81 @@ test.describe('Password Reset Page & Recovery Flow', () => {
     await expect(page).toHaveURL('http://localhost:5173/', { timeout: 10000 });
     expect(pageErrors).toEqual([]);
   });
+
+  test('Verifies Supabase token_hash OTP recovery link via POST /auth/v1/verify and opens password forge', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    let verifyCallCount = 0;
+
+    await page.route('**/auth/v1/verify**', async (route) => {
+      verifyCallCount += 1;
+      const body = route.request().postDataJSON() as { token_hash?: string; type?: string } | null;
+      expect(body?.token_hash).toBe('mock-otp-hash-999');
+      expect(body?.type).toBe('recovery');
+
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          access_token: 'mock-verified-access-token',
+          refresh_token: 'mock-verified-refresh-token',
+          expires_in: 3600,
+          token_type: 'bearer',
+          user: {
+            id: 'mock-otp-user',
+            aud: 'authenticated',
+            role: 'authenticated',
+            email: 'eldrin@yggdrasil.realm',
+            email_confirmed_at: new Date().toISOString(),
+            created_at: new Date().toISOString(),
+            user_metadata: { username: 'Eldrin', locale: 'en' },
+          },
+        }),
+      });
+    });
+
+    await page.route('**/rest/v1/profiles*', async (route) => {
+      const accept = route.request().headers()['accept'] || '';
+      const mockProfile = {
+        id: 'mock-otp-user',
+        username: 'Eldrin',
+        role: 'player',
+        locale: 'en',
+        avatar_url: null,
+        created_at: new Date().toISOString(),
+      };
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(
+          accept.includes('application/vnd.pgrst.object+json') ? mockProfile : [mockProfile]
+        ),
+      });
+    });
+
+    await page.route('**/rest/v1/**', async (route) => {
+      if (route.request().url().includes('/rest/v1/profiles')) {
+        await route.fallback();
+        return;
+      }
+      const accept = route.request().headers()['accept'] || '';
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(accept.includes('application/vnd.pgrst.object+json') ? null : []),
+      });
+    });
+
+    await page.goto('/reset-password?token_hash=mock-otp-hash-999&type=recovery');
+    await page.waitForLoadState('domcontentloaded');
+
+    await expect(page).toHaveURL('http://localhost:5173/reset-password', { timeout: 10000 });
+    expect(await page.evaluate(() => window.location.search)).toBe('');
+    await expect(page.getByTestId('reset-new-password-input')).toBeVisible({ timeout: 5000 });
+    expect(verifyCallCount).toBe(1);
+    expect(pageErrors).toEqual([]);
+  });
 });

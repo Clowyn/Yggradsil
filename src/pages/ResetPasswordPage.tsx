@@ -14,9 +14,10 @@ import {
   CheckCircle2,
   ArrowLeft,
   RefreshCw,
+  AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { INITIAL_AUTH_CALLBACK } from '../lib/supabase';
+import { INITIAL_AUTH_CALLBACK, isSupabaseConfigured } from '../lib/supabase';
 import { arcaneToast } from '../lib/toast';
 import { playSound } from '../lib/audio';
 import { ArcaneLoadingFallback } from '../components/common/ArcaneLoadingFallback';
@@ -56,7 +57,12 @@ export function ResetPasswordPage() {
     return () => clearTimeout(timer);
   }, [cooldown]);
 
-  if (loading && (INITIAL_AUTH_CALLBACK.hasAccessToken || INITIAL_AUTH_CALLBACK.hasCode)) {
+  if (
+    loading &&
+    (INITIAL_AUTH_CALLBACK.hasAccessToken ||
+      INITIAL_AUTH_CALLBACK.hasCode ||
+      Boolean(INITIAL_AUTH_CALLBACK.tokenHash))
+  ) {
     return (
       <ArcaneLoadingFallback
         fullScreen
@@ -65,6 +71,8 @@ export function ResetPasswordPage() {
       />
     );
   }
+
+  const supabaseReady = isSupabaseConfigured();
 
   const activeView: ResetStep =
     step === 'success'
@@ -258,6 +266,19 @@ export function ResetPasswordPage() {
           </Link>
 
           <div className="w-full arcane-glass rounded-2xl p-7 sm:p-9 shadow-2xl border border-amber-900/35 bg-[#0e1017]/90 animate-fade-in-up">
+            {!supabaseReady && (
+              <div
+                data-testid="supabase-config-warning"
+                className="mb-4 flex items-start gap-2.5 rounded-xl border border-amber-500/40 bg-amber-950/35 px-3.5 py-2.5 text-xs font-inter text-amber-200"
+              >
+                <AlertTriangle size={15} className="text-amber-400 shrink-0 mt-0.5" />
+                <span>
+                  Supabase environment variables (<code>VITE_SUPABASE_URL</code> /{' '}
+                  <code>VITE_SUPABASE_ANON_KEY</code>) are not configured for this build.
+                </span>
+              </div>
+            )}
+
             {/* VIEW 1: REQUEST PASSWORD RESET */}
             {activeView === 'request' && (
               <>

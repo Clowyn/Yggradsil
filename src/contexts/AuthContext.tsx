@@ -1,7 +1,20 @@
 import { createContext, useContext, useState, useEffect, useCallback, useMemo, useRef, type ReactNode } from 'react';
+import type { EmailOtpType, Session } from '@supabase/supabase-js';
 import type { Profile, Locale, UserRole } from '../lib/types';
 import { supabase, getAuthRedirectUrl, INITIAL_AUTH_CALLBACK, type InitialAuthCallback } from '../lib/supabase';
 import { arcaneToast } from '../lib/toast';
+
+const SUPPORTED_OTP_TYPES: ReadonlySet<EmailOtpType> = new Set([
+  'recovery',
+  'signup',
+  'email',
+  'magiclink',
+  'invite',
+  'email_change',
+]);
+
+// Deduplicate one-time token_hash OTP verification across React StrictMode double-mounts
+let tokenHashVerifyPromise: Promise<{ session: Session | null; error: Error | null }> | null = null;
 
 interface AuthState {
   user: { id: string; email: string } | null;
@@ -229,6 +242,53 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
     const checkSession = async () => {
       try {
+        // Handle Supabase token_hash OTP email confirmation / password recovery links cleanly
+        const otpType = INITIAL_AUTH_CALLBACK.type as EmailOtpType | null;
+        if (INITIAL_AUTH_CALLBACK.tokenHash && otpType && SUPPORTED_OTP_TYPES.has(otpType)) {
+          if (typeof window !== 'undefined') {
+            try {
+              const cleanUrl = new URL(window.location.href);
+              cleanUrl.searchParams.delete('token_hash');
+              cleanUrl.searchParams.delete('type');
+              window.history.replaceState(window.history.state, '', cleanUrl.toString());
+            } catch {
+              // ignore history API errors
+            }
+          }
+
+          if (!tokenHashVerifyPromise) {
+            tokenHashVerifyPromise = supabase.auth
+              .verifyOtp({
+                token_hash: INITIAL_AUTH_CALLBACK.tokenHash,
+                type: otpType,
+              })
+              .then(({ data, error }) => ({
+                session: data.session ?? null,
+                error: error ? new Error(error.message) : null,
+              }));
+          }
+
+          const { session: verifiedSession, error: verifyError } = await tokenHashVerifyPromise;
+          if (!isMounted) return;
+
+          if (verifyError || !verifiedSession?.user) {
+            setUser(null);
+            setProfile(null);
+            setIsPasswordRecovery(false);
+            setAuthCallbackError(
+              'E-posta onay veya şifre sıfırlama bağlantısının süresi dolmuş ya da geçersiz. Lütfen yeni bir bağlantı isteyin.'
+            );
+            setLoading(false);
+            return;
+          }
+
+          if (otpType === 'recovery') {
+            setIsPasswordRecovery(true);
+          }
+          await handleAuthenticatedSession(verifiedSession.user);
+          return;
+        }
+
         const { data: { session } } = await supabase.auth.getSession();
         if (!isMounted) return;
 

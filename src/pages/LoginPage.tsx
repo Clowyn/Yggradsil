@@ -11,7 +11,12 @@ export function LoginPage() {
   const { user, loading, isPasswordRecovery } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
 
-  if (loading && (INITIAL_AUTH_CALLBACK.hasAccessToken || INITIAL_AUTH_CALLBACK.hasCode)) {
+  if (
+    loading &&
+    (INITIAL_AUTH_CALLBACK.hasAccessToken ||
+      INITIAL_AUTH_CALLBACK.hasCode ||
+      Boolean(INITIAL_AUTH_CALLBACK.tokenHash))
+  ) {
     return (
       <ArcaneLoadingFallback
         fullScreen
