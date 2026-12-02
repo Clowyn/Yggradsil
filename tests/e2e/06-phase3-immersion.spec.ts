@@ -24,6 +24,9 @@ import {
   sendTableMessage,
   ingestRealtimeTableMessage,
   clearTableMessages,
+  replaceCampaignTableMessages,
+  removeTableMessageById,
+  getTableChannelState,
   subscribeToTableChannel,
   setTableChatFilter,
 } from '../../src/lib/tableChannel';
@@ -372,6 +375,165 @@ test.describe('Phase 3: Advanced GM Modules, 2D LoS Raycasting, Bestiary & Realt
     expect(channelSnapshot.activeFilter).toBe('roll');
     setTableChatFilter('all');
 
+    // 6. Clean empty state, DB replacement, and Realtime delete sync (no phantom demo messages)
+    clearTableMessages();
+    expect(getTableChannelState().messages).toHaveLength(0);
+
+    const testCampaignUuid = '11111111-2222-3333-4444-555555555555';
+    replaceCampaignTableMessages(testCampaignUuid, [
+      { ...pubMsg, id: '00000000-0000-4000-8000-000000000101', campaign_id: testCampaignUuid },
+      { ...whisperMsg, id: '00000000-0000-4000-8000-000000000102', campaign_id: testCampaignUuid },
+    ]);
+    expect(getTableChannelState().messages).toHaveLength(2);
+
+    removeTableMessageById('00000000-0000-4000-8000-000000000101');
+    expect(getTableChannelState().messages).toHaveLength(1);
+
+    replaceCampaignTableMessages(testCampaignUuid, []);
+    expect(getTableChannelState().messages).toHaveLength(0);
+
+    clearTableMessages();
     unsub();
+  });
+
+  test('3.5 TableChatDrawer UI: purges legacy localStorage test chat, starts empty without demo messages, and GM deletes DB chat permanently', async ({
+    page,
+  }) => {
+    const campaignUuid = '11111111-2222-3333-4444-555555555555';
+    const gmUserId = '22222222-3333-4444-8555-666666666666';
+    const mockSession = {
+      access_token: 'fake-jwt-token-for-chat-test',
+      refresh_token: 'fake-refresh-token',
+      expires_at: Math.floor(Date.now() / 1000) + 3600 * 24,
+      token_type: 'bearer',
+      user: { id: gmUserId, email: 'gm@example.com' },
+    };
+
+    let dbMessages = [
+      {
+        id: '33333333-4444-4555-8666-777777777771',
+        campaign_id: campaignUuid,
+        sender_id: gmUserId,
+        sender_name: 'Old Test GM',
+        sender_role: 'gm',
+        recipient_id: null,
+        recipient_name: null,
+        message_type: 'chat',
+        content: 'Eski deneme sohbet mesajı',
+        dice_data: null,
+        is_whisper: false,
+        is_secret_roll: false,
+        created_at: new Date().toISOString(),
+      },
+    ];
+    let deleteCallCount = 0;
+
+    await page.route('**/auth/v1/**', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ user: mockSession.user, session: mockSession }),
+      });
+    });
+
+    await page.route('**/rest/v1/**', async (route) => {
+      const req = route.request();
+      const url = req.url();
+      const method = req.method();
+      const accept = req.headers()['accept'] || '';
+      const wantsObject = accept.includes('application/vnd.pgrst.object+json');
+
+      const respond = async (data: unknown) => {
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify(data),
+        });
+      };
+
+      if (url.includes('/profiles')) {
+        const profile = { id: gmUserId, username: 'Loremaster GM', role: 'gm', locale: 'tr', avatar_url: null, created_at: new Date().toISOString() };
+        return respond(wantsObject ? profile : [profile]);
+      }
+      if (url.includes('/campaign_members')) {
+        const member = { id: 'mem-1', campaign_id: campaignUuid, profile_id: gmUserId, role: 'gm', profile: { id: gmUserId, username: 'Loremaster GM', role: 'gm', locale: 'tr' } };
+        return respond(wantsObject ? member : [member]);
+      }
+      if (url.includes('/campaigns')) {
+        const camp = { id: campaignUuid, name: 'Yggdrasil Test', gm_id: gmUserId, settings: { fog_radius: 80 }, created_at: new Date().toISOString() };
+        return respond(wantsObject ? camp : [camp]);
+      }
+      if (url.includes('/campaign_messages')) {
+        if (method === 'DELETE') {
+          deleteCallCount++;
+          dbMessages = [];
+          return respond([]);
+        }
+        return respond(dbMessages);
+      }
+      return respond(wantsObject ? null : []);
+    });
+
+    await page.addInitScript(
+      ({ session }) => {
+        window.localStorage.setItem('sb-cpyiinhfcgeqxubzhacw-auth-token', JSON.stringify(session));
+        window.localStorage.setItem(
+          'dnd_table_messages_v1',
+          JSON.stringify([
+            {
+              id: 'legacy-test-msg',
+              campaign_id: 'local',
+              sender_id: 'old',
+              sender_name: 'Legacy Test',
+              sender_role: 'player',
+              message_type: 'chat',
+              content: 'Stale v1 localStorage chat',
+              created_at: new Date().toISOString(),
+            },
+          ])
+        );
+      },
+      { session: mockSession }
+    );
+
+    await page.goto('/');
+    await page.waitForLoadState('domcontentloaded');
+
+    const chatBtn = page.getByTestId('header-table-chat-btn');
+    await expect(chatBtn).toBeVisible({ timeout: 10000 });
+    await chatBtn.click();
+
+    const drawer = page.getByTestId('table-chat-drawer');
+    await expect(drawer).toBeVisible();
+
+    // Legacy v1 localStorage message & phantom Yggdrasil Chronicle message must NOT appear
+    await expect(drawer.getByText('Stale v1 localStorage chat')).toHaveCount(0);
+    await expect(drawer.getByText('Yggdrasil Chronicle')).toHaveCount(0);
+
+    // Live DB test message is loaded
+    await expect(drawer.getByText('Eski deneme sohbet mesajı')).toBeVisible({ timeout: 5000 });
+
+    // Confirm legacy storage key was purged
+    const legacyStorageVal = await page.evaluate(() => window.localStorage.getItem('dnd_table_messages_v1'));
+    expect(legacyStorageVal).toBeNull();
+
+    // GM clicks Clear Stream -> confirms -> DELETE sent to campaign_messages -> drawer is empty
+    await page.getByTestId('clear-table-chat-btn').click();
+    await expect(page.getByTestId('table-chat-clear-confirm')).toBeVisible();
+    await page.getByTestId('confirm-clear-table-chat-btn').click();
+
+    expect(deleteCallCount).toBe(1);
+    await expect(drawer.getByText('Eski deneme sohbet mesajı')).toHaveCount(0);
+    await expect(drawer.getByText(/Henüz mesaj veya zar kaydı yok|No messages or dice rolls yet/i)).toBeVisible();
+
+    // Reload page: DB is empty, so neither old DB chat nor Yggdrasil Chronicle returns
+    await page.reload();
+    await page.waitForLoadState('domcontentloaded');
+    await page.getByTestId('header-table-chat-btn').click();
+    const drawerAfterReload = page.getByTestId('table-chat-drawer');
+    await expect(drawerAfterReload).toBeVisible();
+    await expect(drawerAfterReload.getByText('Eski deneme sohbet mesajı')).toHaveCount(0);
+    await expect(drawerAfterReload.getByText('Yggdrasil Chronicle')).toHaveCount(0);
+    await expect(drawerAfterReload.getByText(/Henüz mesaj veya zar kaydı yok|No messages or dice rolls yet/i)).toBeVisible();
   });
 });

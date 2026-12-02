@@ -3,6 +3,7 @@ import type { EmailOtpType, Session } from '@supabase/supabase-js';
 import type { Profile, Locale, UserRole } from '../lib/types';
 import { supabase, getAuthRedirectUrl, INITIAL_AUTH_CALLBACK, type InitialAuthCallback } from '../lib/supabase';
 import { arcaneToast } from '../lib/toast';
+import { clearTableMessages } from '../lib/tableChannel';
 
 const SUPPORTED_OTP_TYPES: ReadonlySet<EmailOtpType> = new Set([
   'recovery',
@@ -477,6 +478,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const signOut = useCallback(async () => {
     setLoading(true);
+    clearTableMessages();
     try {
       localStorage.removeItem('dnd_active_character_id');
     } catch {

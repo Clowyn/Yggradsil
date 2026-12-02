@@ -18,12 +18,16 @@ import { useCampaign } from '../../contexts/CampaignContext';
 import { supabase } from '../../lib/supabase';
 import { playSound } from '../../lib/audio';
 import { triggerDiceRoll } from '../../lib/diceRoller';
+import { arcaneToast } from '../../lib/toast';
 import {
   subscribeToTableChannel,
   closeTableChat,
   sendTableMessage,
   setTableChatFilter,
   clearTableMessages,
+  replaceCampaignTableMessages,
+  removeTableMessageById,
+  clearCampaignChatInDatabase,
   canUserViewMessage,
   ingestRealtimeTableMessage,
   setTableSenderContext,
@@ -62,7 +66,16 @@ export function TableChatDrawer() {
   const [inputContent, setInputContent] = useState('');
   const [composeMode, setComposeMode] = useState<'chat' | 'whisper'>('chat');
   const [whisperTarget, setWhisperTarget] = useState<string>('GM');
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [clearingChat, setClearingChat] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
+  const realtimeChannelRef = useRef<ReturnType<typeof supabase.channel> | null>(null);
+
+  const canManageCampaignChat =
+    isGM || isAdmin || Boolean(userId && campaignGmId === userId);
+  const isLiveCampaign = Boolean(
+    campaignId && campaignId !== 'local' && !campaignId.startsWith('demo-')
+  );
 
   const senderName = isGM
     ? profile?.username
@@ -89,21 +102,22 @@ export function TableChatDrawer() {
 
   // Subscribe to Supabase Realtime campaign_messages
   useEffect(() => {
-    const campaignId = campaign?.id;
     if (!campaignId || campaignId === 'local' || campaignId.startsWith('demo-')) return;
 
-    // Initial fetch of recent campaign messages
+    let isActive = true;
+
+    // Initial fetch of the latest 60 campaign messages (replaces stale local state)
     void (async () => {
       try {
         const { data, error } = await supabase
           .from('campaign_messages')
           .select('*')
           .eq('campaign_id', campaignId)
-          .order('created_at', { ascending: true })
+          .order('created_at', { ascending: false })
           .limit(60);
 
-        if (!error && data) {
-          (data as CampaignMessage[]).forEach((msg) => ingestRealtimeTableMessage(msg));
+        if (isActive && !error && data) {
+          replaceCampaignTableMessages(campaignId, [...(data as CampaignMessage[])].reverse());
         }
       } catch {
         // Ignore if table not yet migrated
@@ -126,12 +140,36 @@ export function TableChatDrawer() {
           }
         }
       )
+      .on(
+        'postgres_changes',
+        {
+          event: 'DELETE',
+          schema: 'public',
+          table: 'campaign_messages',
+        },
+        (payload) => {
+          const oldId = (payload.old as { id?: string } | null)?.id;
+          if (oldId) {
+            removeTableMessageById(oldId);
+          }
+        }
+      )
+      .on('broadcast', { event: 'chat_cleared' }, () => {
+        clearTableMessages();
+        setConfirmingClear(false);
+      })
       .subscribe();
 
+    realtimeChannelRef.current = channel;
+
     return () => {
+      isActive = false;
+      if (realtimeChannelRef.current === channel) {
+        realtimeChannelRef.current = null;
+      }
       supabase.removeChannel(channel);
     };
-  }, [campaign?.id]);
+  }, [campaignId]);
 
   // Filter messages by viewer permissions and active tab filter
   const visibleMessages = useMemo(() => {
@@ -144,6 +182,7 @@ export function TableChatDrawer() {
     };
 
     return state.messages.filter((msg) => {
+      if (isLiveCampaign && msg.campaign_id && msg.campaign_id !== campaignId) return false;
       if (!canUserViewMessage(msg, viewer)) return false;
       if (state.activeFilter === 'all') return true;
       if (state.activeFilter === 'chat') return msg.message_type === 'chat' || msg.message_type === 'system';
@@ -151,7 +190,7 @@ export function TableChatDrawer() {
       if (state.activeFilter === 'whisper') return msg.message_type === 'whisper';
       return true;
     });
-  }, [state.messages, state.activeFilter, user?.id, activeCharacter?.id, activeCharacter?.name, profile?.username, isGM]);
+  }, [state.messages, state.activeFilter, isLiveCampaign, campaignId, user?.id, activeCharacter?.id, activeCharacter?.name, profile?.username, isGM]);
 
   // Auto-scroll to bottom when messages arrive
   useEffect(() => {
@@ -286,6 +325,67 @@ export function TableChatDrawer() {
     setInputContent('');
   };
 
+  const handleRequestClearChat = () => {
+    playSound('paper_flip');
+    if (!isLiveCampaign) {
+      clearTableMessages();
+      setConfirmingClear(false);
+      return;
+    }
+    if (!canManageCampaignChat) {
+      clearTableMessages();
+      setConfirmingClear(false);
+      arcaneToast.info(
+        isTr
+          ? 'Yerel sohbet görünümü temizlendi. Kalıcı silme için GM yetkisi gerekir.'
+          : 'Local chat view cleared. Permanent deletion requires GM permissions.'
+      );
+      return;
+    }
+    setConfirmingClear((prev) => !prev);
+  };
+
+  const handleConfirmClearChat = async () => {
+    if (clearingChat) return;
+    setClearingChat(true);
+    try {
+      const result = await clearCampaignChatInDatabase({
+        campaignId,
+        canManageCampaign: canManageCampaignChat,
+      });
+
+      if (!result.ok) {
+        arcaneToast.error(
+          isTr
+            ? `Sohbet temizlenemedi: ${result.error || 'Yetki veya ağ hatası'}`
+            : `Failed to clear chat: ${result.error || 'Permission or network error'}`
+        );
+        return;
+      }
+
+      if (
+        result.scope === 'campaign' &&
+        realtimeChannelRef.current &&
+        realtimeChannelRef.current.state === 'joined'
+      ) {
+        void realtimeChannelRef.current.send({
+          type: 'broadcast',
+          event: 'chat_cleared',
+          payload: { campaignId },
+        });
+      }
+
+      setConfirmingClear(false);
+      arcaneToast.success(
+        isTr
+          ? 'Tüm masa sohbet geçmişi kalıcı olarak temizlendi.'
+          : 'All table chat history permanently cleared.'
+      );
+    } finally {
+      setClearingChat(false);
+    }
+  };
+
   if (!state.isOpen) return null;
 
   return (
@@ -325,12 +425,22 @@ export function TableChatDrawer() {
               {visibleMessages.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => {
-                    playSound('paper_flip');
-                    clearTableMessages();
-                  }}
-                  title={isTr ? 'Sohbeti Temizle' : 'Clear Stream'}
-                  className="p-2 rounded-xl border border-white/10 bg-white/5 text-stone-400 hover:text-rose-300 transition-colors cursor-pointer"
+                  data-testid="clear-table-chat-btn"
+                  onClick={handleRequestClearChat}
+                  title={
+                    isLiveCampaign && canManageCampaignChat
+                      ? isTr
+                        ? 'Tüm Kampanya Sohbetini Kalıcı Temizle'
+                        : 'Permanently Clear Campaign Chat'
+                      : isTr
+                      ? 'Sohbeti Temizle'
+                      : 'Clear Stream'
+                  }
+                  className={`p-2 rounded-xl border transition-colors cursor-pointer ${
+                    confirmingClear
+                      ? 'border-rose-500/60 bg-rose-500/20 text-rose-200'
+                      : 'border-white/10 bg-white/5 text-stone-400 hover:text-rose-300'
+                  }`}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -340,6 +450,7 @@ export function TableChatDrawer() {
                 data-testid="close-table-chat-btn"
                 onClick={() => {
                   playSound('lock_click');
+                  setConfirmingClear(false);
                   closeTableChat();
                 }}
                 className="p-2 rounded-xl border border-amber-900/30 bg-black/40 text-stone-400 hover:text-amber-200 transition-colors cursor-pointer"
@@ -348,6 +459,45 @@ export function TableChatDrawer() {
               </button>
             </div>
           </div>
+
+          {confirmingClear && visibleMessages.length > 0 && (
+            <div
+              data-testid="table-chat-clear-confirm"
+              className="px-4 py-2.5 bg-rose-950/60 border-b border-rose-500/40 flex items-center justify-between gap-2 text-xs"
+            >
+              <span className="text-rose-200 font-inter leading-snug">
+                {isTr
+                  ? 'Tüm sohbet geçmişi veritabanından kalıcı olarak silinsin mi?'
+                  : 'Permanently delete all campaign chat history from the database?'}
+              </span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  type="button"
+                  data-testid="confirm-clear-table-chat-btn"
+                  disabled={clearingChat}
+                  onClick={() => void handleConfirmClearChat()}
+                  className="px-2.5 py-1 rounded-lg bg-rose-600/85 hover:bg-rose-500 text-white font-cinzel font-bold text-[10px] uppercase cursor-pointer disabled:opacity-50"
+                >
+                  {clearingChat
+                    ? isTr
+                      ? 'Siliniyor...'
+                      : 'Clearing...'
+                    : isTr
+                    ? 'Temizle'
+                    : 'Delete All'}
+                </button>
+                <button
+                  type="button"
+                  data-testid="cancel-clear-table-chat-btn"
+                  disabled={clearingChat}
+                  onClick={() => setConfirmingClear(false)}
+                  className="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/15 text-stone-300 font-cinzel font-bold text-[10px] uppercase cursor-pointer"
+                >
+                  {isTr ? 'İptal' : 'Cancel'}
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Filter Tabs & Quick Roll Bar */}
           <div className="px-4 py-2.5 border-b border-white/10 bg-black/30 space-y-2">
