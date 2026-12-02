@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import {
   LayoutDashboard,
   User,
+  Users,
   TreePine,
   Map as MapIcon,
   Backpack,
@@ -28,6 +29,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { to: '/', labelEn: 'War Table', labelTr: 'Sefer Masası', icon: <LayoutDashboard size={18} /> },
   { to: '/character', labelEn: 'Character Sheet', labelTr: 'Karakter Föyü', icon: <User size={18} /> },
+  { to: '/characters', labelEn: 'My Heroes', labelTr: 'Karakterlerim', icon: <Users size={18} /> },
   { to: '/stat-tree', labelEn: 'Yggdrasil Tree', labelTr: 'Yggdrasil Ağacı', icon: <TreePine size={18} /> },
   { to: '/spells', labelEn: 'Spell Grimoire', labelTr: 'Büyü Kitabı', icon: <Sparkles size={18} /> },
   { to: '/map', labelEn: 'Battle Map', labelTr: 'Savaş Haritası', icon: <MapIcon size={18} /> },

@@ -35,7 +35,11 @@ const slideVariants = {
   }),
 };
 
-export function CharacterCreation() {
+interface CharacterCreationProps {
+  onComplete?: (charId: string) => Promise<void> | void;
+}
+
+export function CharacterCreation({ onComplete }: CharacterCreationProps = {}) {
   const { user, locale } = useAuth();
   const { campaign, loading: campaignLoading, setActiveCharacterId } = useCampaign();
   const [step, setStep] = useState(0);
@@ -182,11 +186,16 @@ export function CharacterCreation() {
           ? `${characterName} başarıyla oluşturuldu! 🎉`
           : `${characterName} has been successfully created! 🎉`
       );
-      
-      // Allow toast notification to display briefly before reload
-      setTimeout(() => {
-        window.location.reload();
-      }, 900);
+
+      if (onComplete) {
+        await onComplete(charData.id);
+        setIsSubmitting(false);
+      } else {
+        // Allow toast notification to display briefly before reload
+        setTimeout(() => {
+          window.location.reload();
+        }, 900);
+      }
     } catch (err) {
       setIsSubmitting(false);
       console.error('Error creating character:', err);

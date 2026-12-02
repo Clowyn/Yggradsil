@@ -514,6 +514,17 @@ export function DashboardPage() {
                 />
               </div>
             </div>
+
+            <div className="pt-2">
+              <Link
+                to="/characters"
+                onClick={() => playSound('lock_click')}
+                className="w-full px-3.5 py-2 rounded-xl bg-black/45 hover:bg-amber-500/15 border border-amber-900/40 hover:border-amber-500/45 text-amber-200 text-xs font-cinzel font-bold tracking-wider flex items-center justify-center gap-2 transition-all"
+              >
+                <Users size={14} className="text-amber-400" />
+                <span>{isTr ? 'KARAKTERLERİ YÖNET' : 'MANAGE HEROES'}</span>
+              </Link>
+            </div>
           </div>
         </div>
 

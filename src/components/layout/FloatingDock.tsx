@@ -4,6 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   LayoutDashboard,
   User,
+  Users,
   TreePine,
   Sparkles,
   Map as MapIcon,
@@ -27,6 +28,8 @@ interface DockItem {
   to: string;
   labelEn: string;
   labelTr: string;
+  shortLabelEn?: string;
+  shortLabelTr?: string;
   icon: React.ReactNode;
   gmOnly?: boolean;
   adminOnly?: boolean;
@@ -44,6 +47,14 @@ const DOCK_ITEMS: DockItem[] = [
     labelEn: 'Character Sheet',
     labelTr: 'Karakter Föyü',
     icon: <User size={23} />,
+  },
+  {
+    to: '/characters',
+    labelEn: 'My Heroes',
+    labelTr: 'Karakterlerim',
+    shortLabelEn: 'Heroes',
+    shortLabelTr: 'Profiller',
+    icon: <Users size={23} />,
   },
   {
     to: '/stat-tree',
@@ -306,8 +317,8 @@ export function FloatingDock() {
       <div className="flex items-center justify-between gap-1 px-2 py-1.5 overflow-x-auto no-scrollbar">
         {visibleItems.map((item) => {
           const shortLabel = isTr
-            ? item.labelTr.split(' ')[0]
-            : item.labelEn.split(' ')[0];
+            ? (item.shortLabelTr ?? item.labelTr.split(' ')[0])
+            : (item.shortLabelEn ?? item.labelEn.split(' ')[0]);
           return (
             <NavLink
               key={`mob-${item.to}`}

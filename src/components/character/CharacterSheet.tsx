@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import {
-  Shield, Heart, Zap, Sword, Sparkles, Award, User,
+  Shield, Heart, Zap, Sword, Sparkles, Award, User, Users,
   Backpack, ChevronRight, Compass, Flame, Eye, Activity,
   CheckCircle2, AlertCircle, Dices, Moon, Sun, Skull, Plus, Minus
 } from 'lucide-react';
@@ -789,6 +789,13 @@ export function CharacterSheet({ character, onOpenCreation }: CharacterSheetProp
               >
                 <Backpack size={14} className="text-amber-400" />
                 {isTr ? 'Maceracı Çantası' : 'Adventurer Pack'}
+              </Link>
+              <Link
+                to="/characters"
+                className="px-3 py-2 rounded-xl bg-sky-950/30 hover:bg-sky-900/40 text-sky-200 border border-sky-900/40 text-xs font-cinzel font-bold flex items-center gap-1.5 transition-all shadow-sm"
+              >
+                <Users size={14} className="text-sky-400" />
+                {isTr ? 'Karakterlerim' : 'Manage Heroes'}
               </Link>
               {onOpenCreation && (
                 <button

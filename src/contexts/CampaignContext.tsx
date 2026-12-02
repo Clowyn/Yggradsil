@@ -9,6 +9,9 @@ interface CampaignState {
   characters: Character[];
   activeCharacterId: string | null;
   setActiveCharacterId: (id: string | null) => void;
+  refreshCharacters: () => Promise<void>;
+  removeCharactersLocally: (ids: string[]) => void;
+  updateCharacterLocally: (id: string, patch: Partial<Character>) => void;
   loading: boolean;
   createCampaign: (name: string) => Promise<void>;
   joinCampaign: (campaignId: string) => Promise<void>;
@@ -36,6 +39,17 @@ function clearLegacyActiveCharKey(): void {
   }
 }
 
+function clearPerCharacterLocalStorage(charId: string): void {
+  try {
+    localStorage.removeItem(`dnd_vitals_${charId}`);
+    localStorage.removeItem(`dnd_inventory_slots_${charId}`);
+    localStorage.removeItem(`dnd_gold_${charId}`);
+    localStorage.removeItem(`dnd_unlocked_skills_${charId}`);
+  } catch {
+    // ignore
+  }
+}
+
 export function CampaignProvider({ children }: { children: ReactNode }) {
   const { user, profile, isGM } = useAuth();
   const userId = user?.id ?? null;
@@ -43,6 +57,16 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
   const [members, setMembers] = useState<CampaignMember[]>([]);
   const [characters, setCharacters] = useState<Character[]>([]);
   const [activeCharacterId, setActiveCharacterIdState] = useState<string | null>(null);
+  const charactersRef = useRef<Character[]>([]);
+  const activeCharacterIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    charactersRef.current = characters;
+  }, [characters]);
+
+  useEffect(() => {
+    activeCharacterIdRef.current = activeCharacterId;
+  }, [activeCharacterId]);
 
   const setActiveCharacterId = useCallback(
     (id: string | null) => {
@@ -471,12 +495,91 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     }
   }, [user]);
 
+  const campaignId = campaign?.id ?? null;
+
+  const refreshCharacters = useCallback(async () => {
+    if (!campaignId || !userId) return;
+
+    let query = supabase
+      .from('characters')
+      .select(`
+        *,
+        race:race_definitions(
+          *,
+          tier:race_tiers(*)
+        ),
+        subclass:subclass_definitions(
+          *,
+          category:class_categories(*)
+        ),
+        profile:profiles(*)
+      `)
+      .eq('campaign_id', campaignId)
+      .order('created_at', { ascending: true });
+
+    if (!isGM) {
+      query = query.eq('profile_id', userId);
+    }
+
+    const { data, error } = await query;
+    if (error || !data) return;
+
+    const typed = data as unknown as Character[];
+    const filteredChars = isGM ? typed : typed.filter((c) => c.profile_id === userId);
+    charactersRef.current = filteredChars;
+    setCharacters(filteredChars);
+
+    const currentId = activeCharacterIdRef.current;
+    const currentStillValid = currentId
+      ? filteredChars.some((c) => c.id === currentId && (isGM || c.profile_id === userId))
+      : false;
+
+    if (!currentStillValid) {
+      const ownChar = filteredChars.find((c) => c.profile_id === userId);
+      const nextId = ownChar?.id || (isGM ? filteredChars[0]?.id || null : null);
+      setActiveCharacterId(nextId);
+    }
+  }, [campaignId, userId, isGM, setActiveCharacterId]);
+
+  const removeCharactersLocally = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      for (const id of ids) {
+        clearPerCharacterLocalStorage(id);
+      }
+
+      const remaining = charactersRef.current.filter((c) => !idSet.has(c.id));
+      charactersRef.current = remaining;
+      setCharacters(remaining);
+
+      const currentId = activeCharacterIdRef.current;
+      if (currentId && idSet.has(currentId)) {
+        const ownChar = userId ? remaining.find((c) => c.profile_id === userId) : undefined;
+        const nextId = ownChar?.id || (isGM ? remaining[0]?.id || null : null);
+        setActiveCharacterId(nextId);
+      }
+    },
+    [userId, isGM, setActiveCharacterId]
+  );
+
+  const updateCharacterLocally = useCallback((id: string, patch: Partial<Character>) => {
+    setCharacters((prev) => {
+      const next = prev.map((c) => (c.id === id ? { ...c, ...patch } : c));
+      charactersRef.current = next;
+      return next;
+    });
+  }, []);
+
   const value = useMemo<CampaignState>(() => ({
     campaign,
     members,
     characters,
     activeCharacterId,
     setActiveCharacterId,
+    refreshCharacters,
+    removeCharactersLocally,
+    updateCharacterLocally,
     loading,
     createCampaign,
     joinCampaign,
@@ -486,6 +589,9 @@ export function CampaignProvider({ children }: { children: ReactNode }) {
     characters,
     activeCharacterId,
     setActiveCharacterId,
+    refreshCharacters,
+    removeCharactersLocally,
+    updateCharacterLocally,
     loading,
     createCampaign,
     joinCampaign,

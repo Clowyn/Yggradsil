@@ -16,6 +16,7 @@ const LoginPage = lazy(() => import('./pages/LoginPage').then(m => ({ default: m
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage').then(m => ({ default: m.ResetPasswordPage })));
 const DashboardPage = lazy(() => import('./pages/DashboardPage').then(m => ({ default: m.DashboardPage })));
 const CharacterPage = lazy(() => import('./pages/CharacterPage').then(m => ({ default: m.CharacterPage })));
+const CharactersManagePage = lazy(() => import('./pages/CharactersManagePage').then(m => ({ default: m.CharactersManagePage })));
 const SkillTreePage = lazy(() => import('./pages/SkillTreePage').then(m => ({ default: m.SkillTreePage })));
 const SpellTreePage = lazy(() => import('./pages/SpellTreePage').then(m => ({ default: m.SpellTreePage })));
 const MapPage = lazy(() => import('./pages/MapPage').then(m => ({ default: m.MapPage })));
@@ -60,6 +61,7 @@ function App() {
                   <Route path="/" element={<DashboardPage />} />
                   <Route path="/dashboard" element={<DashboardPage />} />
                   <Route path="/character" element={<CharacterPage />} />
+                  <Route path="/characters" element={<CharactersManagePage />} />
                   <Route path="/stat-tree" element={<SkillTreePage />} />
                   <Route path="/spells" element={<SpellTreePage />} />
                   <Route path="/map" element={<MapPage />} />
