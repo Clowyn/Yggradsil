@@ -1,5 +1,10 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { ShieldAlert, RotateCcw, Compass } from 'lucide-react';
+import {
+  clearStaleChunkCooldown,
+  isChunkLoadError,
+  triggerStaleChunkReload,
+} from '../../lib/chunkLoadRecovery';
 
 interface ErrorBoundaryProps {
   children: ReactNode;
@@ -22,20 +27,26 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
 
   public componentDidCatch(error: Error, errorInfo: ErrorInfo): void {
     console.error('[ArcaneErrorBoundary] Uncaught realm exception:', error, errorInfo);
+    if (isChunkLoadError(error)) {
+      triggerStaleChunkReload();
+    }
   }
 
   private handleReset = (): void => {
+    clearStaleChunkCooldown();
     this.setState({ hasError: false, error: null });
     window.location.reload();
   };
 
   private handleReturnHome = (): void => {
+    clearStaleChunkCooldown();
     this.setState({ hasError: false, error: null });
     window.location.href = '/';
   };
 
   public render(): ReactNode {
     if (this.state.hasError) {
+      const isStaleChunk = isChunkLoadError(this.state.error);
       return (
         <div className="min-h-screen w-full bg-[#07080d] text-stone-200 flex items-center justify-center p-6 relative overflow-hidden">
           {/* Ambient crimson/gold background glow */}
@@ -52,10 +63,14 @@ export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySt
                 SANCTUARY BREACHED • KADİM MÜHÜRLER KIRILDI
               </div>
               <h1 className="text-2xl font-cinzel font-black text-amber-200 tracking-wide">
-                The Arcane Weave Was Disrupted
+                {isStaleChunk
+                  ? 'Yeni Sürüm Tespit Edildi'
+                  : 'The Arcane Weave Was Disrupted'}
               </h1>
               <p className="text-xs font-inter text-stone-400 leading-relaxed">
-                Beklenmeyen bir büyü bozulması sahneyi kesintiye uğrattı. Mühürleri yeniden uyumlayarak maceranıza kaldığınız yerden devam edebilirsiniz.
+                {isStaleChunk
+                  ? 'Uygulamaya yeni bir güncelleme yüklendiği için eski sayfa önbelleği geçersiz kaldı. Sayfayı yenileyerek güncel sürüme hemen geçebilirsiniz.'
+                  : 'Beklenmeyen bir büyü bozulması sahneyi kesintiye uğrattı. Mühürleri yeniden uyumlayarak maceranıza kaldığınız yerden devam edebilirsiniz.'}
               </p>
             </div>
 
