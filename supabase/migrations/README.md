@@ -33,6 +33,9 @@ Bu dizin, D&D Sefer Yönetim Uygulaması için hazırlanan R6 gereksinimi kapsam
 6. **`13_character_profile_isolation_rls.sql`**:
    - **Amaç**: `characters`, `character_stats`, `character_skills`, `character_spells`, `inventory_items`, `xp_ledger`, `map_tokens`, `map_state`, `campaigns`, `campaign_members` ve `profiles` tablolarında hesap bazlı sıkı RLS izolasyonu uygular; yalnızca kendi karakterlerine ve GM/Admin yetkisine izin verir.
 
+7. **`14_feedback_reports.sql`**:
+   - **Amaç**: Oyuncu ve GM geri bildirimlerini (hata bildirimleri ve özellik önerileri) saklayan `public.feedback_reports` tablosunu, `public.is_gm()` / `public.is_admin()` kullanan RLS politikalarını ve `supabase_realtime` yayın kaydını oluşturur.
+
 ## Nasıl Uygulanır? (How to Apply)
 
 ### Yöntem 1: Supabase Dashboard SQL Editor (Önerilen)

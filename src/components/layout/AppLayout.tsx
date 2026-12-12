@@ -6,6 +6,7 @@ import { FloatingDock } from './FloatingDock';
 import { ArcaneLoadingFallback } from '../common/ArcaneLoadingFallback';
 import { UniversalDiceTray } from '../common/UniversalDiceTray';
 import { TableChatDrawer } from '../common/TableChatDrawer';
+import { QuickFeedbackModal } from '../common/QuickFeedbackModal';
 
 export interface AppLayoutProps {
   children?: ReactNode;
@@ -30,6 +31,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         <FloatingDock />
         <UniversalDiceTray />
         <TableChatDrawer />
+        <QuickFeedbackModal />
       </div>
     </div>
   );

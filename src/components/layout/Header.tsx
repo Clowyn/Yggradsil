@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Menu, LogOut, Globe, Users, Flame, VolumeX, Shield, Dices, MessageSquare, Radio } from 'lucide-react';
+import { Menu, LogOut, Globe, Users, Flame, VolumeX, Shield, Dices, MessageSquare, MessageSquarePlus, Radio } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { useCampaign } from '../../contexts/CampaignContext';
 import {
@@ -13,6 +13,7 @@ import {
 } from '../../lib/audio';
 import { toggleDiceTray } from '../../lib/diceRoller';
 import { toggleTableChat, subscribeToTableChannel } from '../../lib/tableChannel';
+import { openFeedbackModal } from '../../lib/feedbackChannel';
 import { supabase } from '../../lib/supabase';
 import type { CampaignEnvironment } from '../../lib/types';
 
@@ -290,6 +291,22 @@ export function Header({ onToggleSidebar }: HeaderProps) {
         >
           <Dices size={14} className="text-amber-400" />
           <span className="hidden sm:inline">{locale === 'tr' ? 'ZAR AT' : 'DICE'}</span>
+        </button>
+
+        {/* Quick Feedback Button (Desktop & Tablet) */}
+        <button
+          type="button"
+          data-testid="header-feedback-btn"
+          onClick={() => {
+            playSound('lock_click');
+            openFeedbackModal();
+          }}
+          className="hidden md:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-sky-500/40 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-xs font-cinzel font-bold transition-all cursor-pointer shadow-sm active:scale-95"
+          title={locale === 'tr' ? 'Hata Bildir veya Öneri Gönder' : 'Report a Bug or Suggest Feature'}
+          aria-label="Open Feedback Form"
+        >
+          <MessageSquarePlus size={14} className="text-sky-300" />
+          <span className="hidden xl:inline">{locale === 'tr' ? 'GERİ BİLDİRİM' : 'FEEDBACK'}</span>
         </button>
 
         {/* Audio FX Mute/Unmute Toggle */}

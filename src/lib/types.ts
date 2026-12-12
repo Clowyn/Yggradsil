@@ -614,3 +614,26 @@ export interface BestiaryMonster {
   actions: MonsterAction[];
 }
 
+// --- Feedback & Bug Reporting ---
+export type FeedbackCategory = 'bug' | 'suggestion' | 'general';
+export type FeedbackSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type FeedbackStatus = 'open' | 'in_review' | 'planned' | 'resolved' | 'closed';
+
+export interface FeedbackReport {
+  id: string;
+  profile_id: string;
+  campaign_id: string | null;
+  category: FeedbackCategory;
+  severity: FeedbackSeverity;
+  status: FeedbackStatus;
+  title: string;
+  description: string;
+  page_path: string | null;
+  platform: string | null;
+  admin_response: string | null;
+  resolved_by: string | null;
+  created_at: string;
+  updated_at: string;
+  profile?: Pick<Profile, 'id' | 'username' | 'role' | 'avatar_url'>;
+}
+

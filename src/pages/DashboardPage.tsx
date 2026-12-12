@@ -19,11 +19,15 @@ import {
   Feather,
   Dices,
   Swords,
+  MessageSquarePlus,
+  Bug,
+  Lightbulb,
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { useCampaign } from '../contexts/CampaignContext';
 import { playSound } from '../lib/audio';
 import { triggerDiceRoll } from '../lib/diceRoller';
+import { openFeedbackModal } from '../lib/feedbackChannel';
 import { supabase, isSupabaseOffline } from '../lib/supabase';
 
 interface ChronicleLog {
@@ -388,6 +392,20 @@ export function DashboardPage() {
                 <Feather size={14} className="text-amber-400" />
                 <span>{isTr ? 'NOT DÜŞ' : 'COMMUNE'}</span>
               </button>
+
+              <button
+                type="button"
+                data-testid="dashboard-feedback-btn"
+                onClick={() => {
+                  playSound('lock_click');
+                  openFeedbackModal({ pagePath: '/' });
+                }}
+                className="px-3.5 py-2 rounded-xl border border-sky-500/45 bg-sky-500/15 hover:bg-sky-500/25 text-sky-200 text-xs font-cinzel font-bold tracking-wider flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 shadow-sm"
+                title={isTr ? 'Hata bildir veya öneri gönder' : 'Report a bug or suggest a feature'}
+              >
+                <MessageSquarePlus size={14} className="text-sky-300" />
+                <span>{isTr ? 'GERİ BİLDİRİM' : 'FEEDBACK'}</span>
+              </button>
             </div>
           </div>
         </div>
@@ -674,6 +692,69 @@ export function DashboardPage() {
               </div>
             </div>
           )}
+        </div>
+      </motion.div>
+
+      {/* ─── Cross-Platform Feedback & Bug Reporting Banner ──────────── */}
+      <motion.div
+        data-testid="dashboard-feedback-banner"
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.15 }}
+        className="arcane-glass p-4 sm:p-5 border border-sky-800/40 bg-gradient-to-r from-[#0b1220]/90 via-[#0e1017]/90 to-[#14101a]/90 rounded-2xl flex flex-col lg:flex-row lg:items-center justify-between gap-4 shadow-[0_0_24px_rgba(14,165,233,0.08)]"
+      >
+        <div className="flex items-start sm:items-center gap-3.5">
+          <div className="w-11 h-11 rounded-xl bg-sky-500/15 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0 shadow-sm">
+            <MessageSquarePlus size={20} />
+          </div>
+          <div className="space-y-0.5">
+            <h2 className="font-cinzel text-sm sm:text-base font-extrabold text-amber-100 tracking-wide">
+              {isTr ? 'HATA BİLDİR & ÖNERİ PAYLAŞ' : 'REPORT A BUG OR SHARE AN IDEA'}
+            </h2>
+            <p className="text-xs sm:text-sm text-stone-300/90">
+              {isTr
+                ? 'Web, tablet veya mobilde karşılaştığın hataları ve geliştirme fikirlerini anında ekibe ilet.'
+                : 'Spotted a bug or have an idea on web, tablet, or mobile? Send it directly to the realm keepers.'}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            data-testid="dashboard-report-bug-btn"
+            onClick={() => {
+              playSound('lock_click');
+              openFeedbackModal({ category: 'bug', pagePath: '/' });
+            }}
+            className="px-3.5 py-2 rounded-xl bg-rose-950/50 hover:bg-rose-900/60 border border-rose-600/45 text-rose-200 text-xs font-cinzel font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+          >
+            <Bug size={14} className="text-rose-400" />
+            <span>{isTr ? 'Hata Bildir' : 'Report Bug'}</span>
+          </button>
+
+          <button
+            type="button"
+            data-testid="dashboard-suggest-btn"
+            onClick={() => {
+              playSound('lock_click');
+              openFeedbackModal({ category: 'suggestion', pagePath: '/' });
+            }}
+            className="px-3.5 py-2 rounded-xl bg-amber-950/50 hover:bg-amber-900/60 border border-amber-600/45 text-amber-200 text-xs font-cinzel font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
+          >
+            <Lightbulb size={14} className="text-amber-400" />
+            <span>{isTr ? 'Öneri Gönder' : 'Suggest Idea'}</span>
+          </button>
+
+          <Link
+            to="/feedback"
+            data-testid="dashboard-feedback-page-link"
+            onClick={() => playSound('lock_click')}
+            className="px-3.5 py-2 rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/45 text-sky-200 text-xs font-cinzel font-bold flex items-center gap-1.5 transition-all"
+          >
+            <span>{isTr ? 'Geri Bildirim Sayfası' : 'Feedback Center'}</span>
+            <ArrowRight size={13} className="text-sky-300" />
+          </Link>
         </div>
       </motion.div>
 

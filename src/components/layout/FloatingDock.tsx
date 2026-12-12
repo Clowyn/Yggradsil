@@ -14,6 +14,7 @@ import {
   Swords,
   Dices,
   MessageSquare,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { playSound } from '../../lib/audio';
@@ -85,6 +86,14 @@ const DOCK_ITEMS: DockItem[] = [
     labelEn: 'Combat Arena',
     labelTr: 'Savaş Arenası',
     icon: <Swords size={23} />,
+  },
+  {
+    to: '/feedback',
+    labelEn: 'Feedback',
+    labelTr: 'Geri Bildirim',
+    shortLabelEn: 'Feedback',
+    shortLabelTr: 'Bildirim',
+    icon: <MessageSquarePlus size={23} />,
   },
   {
     to: '/gm',

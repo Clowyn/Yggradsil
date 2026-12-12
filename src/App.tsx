@@ -22,6 +22,7 @@ const SpellTreePage = lazy(() => import('./pages/SpellTreePage').then(m => ({ de
 const MapPage = lazy(() => import('./pages/MapPage').then(m => ({ default: m.MapPage })));
 const InventoryPage = lazy(() => import('./pages/InventoryPage').then(m => ({ default: m.InventoryPage })));
 const ArenaPage = lazy(() => import('./pages/ArenaPage').then(m => ({ default: m.ArenaPage })));
+const FeedbackPage = lazy(() => import('./pages/FeedbackPage').then(m => ({ default: m.FeedbackPage })));
 const GMPage = lazy(() => import('./pages/GMPage').then(m => ({ default: m.GMPage })));
 
 // Admin Pages
@@ -67,6 +68,7 @@ function App() {
                   <Route path="/map" element={<MapPage />} />
                   <Route path="/inventory" element={<InventoryPage />} />
                   <Route path="/arena" element={<ArenaPage />} />
+                  <Route path="/feedback" element={<FeedbackPage />} />
                   <Route
                     path="/gm"
                     element={

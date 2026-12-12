@@ -10,6 +10,7 @@ import {
   ChevronLeft,
   Menu,
   Sparkles,
+  MessageSquarePlus,
 } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 
@@ -41,6 +42,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/admin/users', label: 'Users & Profiles', icon: <Users size={18} /> },
       { to: '/admin/campaigns', label: 'Campaigns', icon: <Compass size={18} /> },
+      { to: '/feedback', label: 'Feedback & Bugs', icon: <MessageSquarePlus size={18} /> },
     ],
   },
   {
