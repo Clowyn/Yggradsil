@@ -8,7 +8,8 @@ interface RegisterFormProps {
 }
 
 export function RegisterForm({ onToggle }: RegisterFormProps) {
-  const { signUp, loading } = useAuth();
+  const { signUp, loading, locale } = useAuth();
+  const isTr = locale === 'tr';
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -20,14 +21,23 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
     setError('');
     setInfoMessage('');
     if (password.length < 6) {
-      setError('Password cipher must contain at least 6 characters.');
+      setError(
+        isTr
+          ? 'Parolanız en az 6 karakterden oluşmalıdır.'
+          : 'Password cipher must contain at least 6 characters.'
+      );
       return;
     }
     try {
       playSound('lock_click');
       await signUp(email, password, username);
     } catch (err: unknown) {
-      const rawMsg = err instanceof Error ? err.message : 'Registration failed. Check network connection.';
+      const rawMsg =
+        err instanceof Error
+          ? err.message
+          : isTr
+            ? 'Kayıt başarısız oldu. İnternet bağlantınızı kontrol edin.'
+            : 'Registration failed. Check network connection.';
       if (rawMsg === 'CONFIRM_EMAIL_REQUIRED') {
         playSound('unlock');
         setInfoMessage(
@@ -55,13 +65,17 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
             <Sparkles size={26} />
           </div>
           <div className="flex items-center justify-center gap-1.5 text-[10px] font-cinzel text-amber-400 mb-1">
-            <span>NEW ADVENTURER ENROLLMENT</span>
+            <span>{isTr ? 'YENİ MACERACI KAYDI' : 'NEW ADVENTURER ENROLLMENT'}</span>
           </div>
           <h2 className="text-2xl sm:text-3xl font-cinzel text-gold-gradient font-black tracking-wider uppercase">
-            JOIN THE GUILD
+            <span>{isTr ? 'LONCAYA KATIL' : 'JOIN THE GUILD'}</span>
           </h2>
           <p className="text-stone-400 text-xs mt-1.5 font-inter tracking-wide">
-            Inscribe your name in the Chronicles of Yggdrasil
+            <span>
+              {isTr
+                ? 'Adını Yggdrasil kroniklerine yazdır'
+                : 'Inscribe your name in the Chronicles of Yggdrasil'}
+            </span>
           </p>
         </div>
 
@@ -70,8 +84,10 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
           {/* Adventurer Name / Username */}
           <div className="space-y-1">
             <label className="text-[11px] font-cinzel text-amber-200/80 uppercase tracking-wider flex items-center justify-between">
-              <span>ADVENTURER NAME</span>
-              <span className="text-stone-500 text-[9px] font-inter">VISIBLE TITLE</span>
+              <span>{isTr ? 'MACERACI ADI' : 'ADVENTURER NAME'}</span>
+              <span className="text-stone-500 text-[9px] font-inter">
+                {isTr ? 'GÖRÜNEN İSİM' : 'VISIBLE TITLE'}
+              </span>
             </label>
             <div className="relative">
               <User
@@ -82,7 +98,7 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
                 type="text"
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="Eldrin the Wise"
+                placeholder={isTr ? 'Bilge Eldrin' : 'Eldrin the Wise'}
                 className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-black/50 border border-amber-900/30 text-amber-100 placeholder:text-stone-600 font-inter text-xs focus:outline-none focus:border-amber-500 focus:ring-1 focus:ring-amber-500/30 shadow-inner transition-all duration-200"
                 required
               />
@@ -92,8 +108,10 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
           {/* Email */}
           <div className="space-y-1">
             <label className="text-[11px] font-cinzel text-amber-200/80 uppercase tracking-wider flex items-center justify-between">
-              <span>TRAVELER EMAIL</span>
-              <span className="text-stone-500 text-[9px] font-inter">REQUIRED</span>
+              <span>{isTr ? 'E-POSTA ADRESİ' : 'TRAVELER EMAIL'}</span>
+              <span className="text-stone-500 text-[9px] font-inter">
+                {isTr ? 'ZORUNLU' : 'REQUIRED'}
+              </span>
             </label>
             <div className="relative">
               <Mail
@@ -114,8 +132,10 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
           {/* Password */}
           <div className="space-y-1">
             <label className="text-[11px] font-cinzel text-amber-200/80 uppercase tracking-wider flex items-center justify-between">
-              <span>SECRET CIPHER</span>
-              <span className="text-stone-500 text-[9px] font-inter">MIN 6 CHARS</span>
+              <span>{isTr ? 'GİZLİ PAROLA' : 'SECRET CIPHER'}</span>
+              <span className="text-stone-500 text-[9px] font-inter">
+                {isTr ? 'EN AZ 6 KARAKTER' : 'MIN 6 CHARS'}
+              </span>
             </label>
             <div className="relative">
               <Lock
@@ -137,20 +157,22 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
           {/* Error */}
           {error && (
             <p className="text-rose-300 text-xs font-inter text-center bg-rose-950/30 border border-rose-900/40 rounded-xl py-2 px-3 tracking-wide animate-fade-in-up">
-              {error}
+              <span>{error}</span>
             </p>
           )}
 
           {/* Info (Confirmation Required) */}
           {infoMessage && (
             <div className="text-emerald-200 text-xs font-inter text-center bg-emerald-950/35 border border-emerald-500/40 rounded-xl py-2.5 px-3 tracking-wide animate-fade-in-up space-y-2">
-              <p>{infoMessage}</p>
+              <p>
+                <span>{infoMessage}</span>
+              </p>
               <button
                 type="button"
                 onClick={onToggle}
                 className="text-amber-300 hover:text-amber-100 font-cinzel font-bold underline underline-offset-4 cursor-pointer"
               >
-                Giriş Ekranına Geç (Sign In) →
+                <span>{isTr ? 'Giriş Ekranına Geç →' : 'Giriş Ekranına Geç (Sign In) →'}</span>
               </button>
             </div>
           )}
@@ -162,12 +184,12 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
             className="w-full py-3 rounded-xl bg-gradient-to-r from-amber-600 via-amber-500 to-amber-400 text-black font-cinzel font-extrabold text-xs tracking-widest uppercase shadow-[0_0_20px_rgba(245,158,11,0.25)] hover:shadow-[0_0_30px_rgba(245,158,11,0.4)] hover:scale-[1.01] active:scale-[0.99] transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer mt-2"
           >
             {loading ? (
-              <div className="w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
+              <span className="inline-flex w-5 h-5 border-2 border-black/30 border-t-black rounded-full animate-spin" />
             ) : (
-              <>
+              <span className="inline-flex items-center justify-center gap-2">
                 <UserPlus size={15} />
-                SEAL YOUR OATH
-              </>
+                <span>{isTr ? 'YEMİNİNİ MÜHÜRLE' : 'SEAL YOUR OATH'}</span>
+              </span>
             )}
           </button>
         </form>
@@ -176,22 +198,23 @@ export function RegisterForm({ onToggle }: RegisterFormProps) {
         <div className="flex items-center gap-3 my-5">
           <div className="flex-1 h-px bg-gradient-to-r from-transparent via-amber-900/30 to-transparent" />
           <span className="text-[10px] text-amber-200/40 font-cinzel uppercase tracking-widest">
-            OR
+            {isTr ? 'VEYA' : 'OR'}
           </span>
           <div className="flex-1 h-px bg-gradient-to-r from-transparent via-amber-900/30 to-transparent" />
         </div>
 
         {/* Toggle */}
         <p className="text-center text-xs font-inter text-stone-400">
-          Already swore your oath?{' '}
+          <span>{isTr ? 'Zaten hesabın var mı?' : 'Already swore your oath?'}</span>{' '}
           <button
+            type="button"
             onClick={() => {
               playSound('paper_flip');
               onToggle();
             }}
             className="text-amber-400 hover:text-amber-200 font-cinzel font-bold underline underline-offset-4 transition-colors cursor-pointer"
           >
-            SIGN IN TO REALM
+            <span>{isTr ? 'GİRİŞ YAP' : 'SIGN IN TO REALM'}</span>
           </button>
         </p>
       </div>

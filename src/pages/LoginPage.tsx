@@ -5,11 +5,13 @@ import { RegisterForm } from '../components/auth/RegisterForm';
 import { ArcaneLoadingFallback } from '../components/common/ArcaneLoadingFallback';
 import { useAuth } from '../contexts/AuthContext';
 import { INITIAL_AUTH_CALLBACK } from '../lib/supabase';
-import { Flame, Shield, Scroll } from 'lucide-react';
+import { playSound } from '../lib/audio';
+import { Flame, Shield, Scroll, Globe } from 'lucide-react';
 
 export function LoginPage() {
-  const { user, loading, isPasswordRecovery } = useAuth();
+  const { user, loading, isPasswordRecovery, locale, setLocale } = useAuth();
   const [isLogin, setIsLogin] = useState(true);
+  const isTr = locale === 'tr';
 
   if (
     loading &&
@@ -20,8 +22,8 @@ export function LoginPage() {
     return (
       <ArcaneLoadingFallback
         fullScreen
-        message="VERIFYING EMAIL SEAL..."
-        subMessage="Completing your guild enrollment"
+        message={isTr ? 'E-POSTA MÜHRÜ DOĞRULANIYOR...' : 'VERIFYING EMAIL SEAL...'}
+        subMessage={isTr ? 'Lonca kaydınız tamamlanıyor' : 'Completing your guild enrollment'}
       />
     );
   }
@@ -63,7 +65,7 @@ export function LoginPage() {
               YGGDRASIL • REALM
             </span>
             <p className="text-[10px] font-cinzel text-amber-200/60 tracking-wider">
-              GRIMDARK FANTASY EXPEDITION OS
+              {isTr ? 'KARANLIK FANTEZİ SEFER SİSTEMİ' : 'GRIMDARK FANTASY EXPEDITION OS'}
             </p>
           </div>
         </div>
@@ -74,15 +76,17 @@ export function LoginPage() {
             <div className="flex items-center justify-between mb-2.5 pb-2.5 border-b border-amber-900/25">
               <div className="flex items-center gap-2 text-xs font-cinzel text-amber-300 font-bold">
                 <Scroll size={15} />
-                <span>CHRONICLES OF THE WORLD TREE</span>
+                <span>{isTr ? 'DÜNYA AĞACI KRONİKLERİ' : 'CHRONICLES OF THE WORLD TREE'}</span>
               </div>
               <span className="text-[10px] font-cinzel text-amber-400 flex items-center gap-1 font-semibold">
                 <Shield size={12} />
-                SANCTUARY READY
+                <span>{isTr ? 'SIĞINAK HAZIR' : 'SANCTUARY READY'}</span>
               </span>
             </div>
             <p className="text-xs text-stone-300 leading-relaxed font-inter">
-              Enter the realm of Yggdrasil. Ancient spell grimoires, tactical expedition war tables, and party chronicles are attuned.
+              {isTr
+                ? 'Yggdrasil diyarına adım atın. Kadim büyü kitapları, taktiksel savaş haritaları ve sefer günlükleri sizi bekliyor.'
+                : 'Enter the realm of Yggdrasil. Ancient spell grimoires, tactical expedition war tables, and party chronicles are attuned.'}
             </p>
           </div>
         </div>
@@ -92,6 +96,21 @@ export function LoginPage() {
       <div className="w-full lg:w-1/2 flex items-center justify-center relative p-6 sm:p-12 bg-[#08090c]">
         {/* Subtle Ambient Radial Light */}
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,_rgba(245,158,11,0.05)_0%,_rgba(8,9,12,1)_100%)] pointer-events-none" />
+
+        {/* Locale Switcher (Prevents need for browser auto-translation) */}
+        <button
+          type="button"
+          data-testid="login-locale-toggle"
+          onClick={() => {
+            playSound('paper_flip');
+            setLocale(isTr ? 'en' : 'tr');
+          }}
+          aria-label={isTr ? 'Dili İngilizce yap' : 'Switch language to Turkish'}
+          className="absolute top-4 right-4 sm:top-6 sm:right-6 z-20 flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-amber-900/45 bg-black/55 hover:bg-amber-500/15 text-amber-200 text-xs font-cinzel font-bold transition-all cursor-pointer shadow-sm"
+        >
+          <Globe size={13} className="text-amber-400" />
+          <span>{isTr ? 'TR' : 'EN'}</span>
+        </button>
 
         {/* Content Container */}
         <div className="w-full max-w-md relative z-10 flex flex-col items-center">

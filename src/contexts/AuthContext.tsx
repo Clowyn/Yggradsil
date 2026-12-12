@@ -57,11 +57,31 @@ export function useAuth() {
   return ctx;
 }
 
+const LOCALE_STORAGE_KEY = 'dnd_locale';
+
+function detectInitialLocale(): Locale {
+  try {
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (saved === 'tr' || saved === 'en') {
+      return saved;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  if (typeof navigator !== 'undefined') {
+    const lang = navigator.language?.toLowerCase() ?? '';
+    if (lang.startsWith('tr')) {
+      return 'tr';
+    }
+  }
+  return 'en';
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<{ id: string; email: string } | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
-  const [locale, setLocale] = useState<Locale>('en');
+  const [locale, setLocale] = useState<Locale>(() => detectInitialLocale());
   const [isPasswordRecovery, setIsPasswordRecovery] = useState<boolean>(
     () =>
       INITIAL_AUTH_CALLBACK.type === 'recovery' &&
@@ -75,6 +95,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const signupToastShownRef = useRef(false);
   useEffect(() => {
     localeRef.current = locale;
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = locale;
+    }
+    try {
+      localStorage.setItem(LOCALE_STORAGE_KEY, locale);
+    } catch {
+      // ignore storage errors
+    }
   }, [locale]);
 
   const clearPasswordRecovery = useCallback(() => {
